@@ -237,7 +237,7 @@ function efficiencyStats(entries, quantity){
 }
 function mileageStats(vid){return efficiencyStats(DB.fuel.byVehicle(vid),'litres');}
 function evEfficiencyStats(vid){return efficiencyStats(DB.ev.byVehicle(vid),'units');}
-const FLEET_BASE=`${(location.hostname === "localhost" || location.hostname === "127.0.0.1" || /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)) ? (location.protocol === "https:" ? location.origin : "http://" + location.hostname + ":5000") : "https://fleet-manager-o3ma.onrender.com"}/api`;
+const FLEET_BASE=`${(location.hostname === "localhost" || location.hostname === "127.0.0.1" || /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)) ? (location.protocol === "https:" ? location.origin : "http://" + location.hostname + ":5000") : ""}/api`;
 async function fleetRead(path,key='data'){
  const response=await fetch(`${FLEET_BASE}/${path}`,{cache:'no-store'}); const body=await response.json();
  if(!response.ok || !body.success || !Array.isArray(body[key])) throw Error('Unable to load '+path);

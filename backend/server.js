@@ -31,6 +31,17 @@ app.get("/api/test123", (req, res) => {
 });
 // Firestore test
 
+
+// Render health check
+app.get("/health", (req, res) => {
+    res.status(200).json({
+        status: "ok",
+        service: "Fleet Manager Backend",
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString()
+    });
+});
+
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -40,7 +51,7 @@ app.get("/", (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, async () => {
+app.listen(PORT, "0.0.0.0", async () => {
   console.log(`Server running on http://localhost:${PORT}`);
 
   try {
