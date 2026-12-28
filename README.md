@@ -114,4 +114,4 @@ The backend is hosted on Render.
 
 ### Environment Variables
 
-Configure the following in Render Environment
+Configure the following in Render Environment.
