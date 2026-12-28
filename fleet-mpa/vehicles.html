@@ -6,7 +6,8 @@
 <title>Fleet Manager — Vehicle Details</title>
 <meta name="theme-color" content="#14171C" />
 <link rel="manifest" href="manifest.json" />
-<link rel="icon" href="icons/icon-192.png" />
+<link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
+<link rel="icon" type="image/x-icon" href="icons/favicon.ico" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -328,33 +329,124 @@ const v = result.data;
   await appendVehicleRecords(v, syncError);
 }
 
-function recordFields(record) {
-  const skip = new Set(['id','vehicleId','createdAt','updatedAt','image','password','token']);
-  const value = x => x == null || x === '' ? '—' : typeof x === 'object' ? JSON.stringify(x) : String(x);
-  return Object.entries(record).filter(([k])=>!skip.has(k)).map(([k,x])=>`<div style="min-width:0;overflow-wrap:anywhere"><div style="font-size:12px;color:var(--text-dim)">${esc(k.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()))}</div><div>${esc(value(x))}</div></div>`).join('');
+/* Fleet Manager — formatted vehicle details (no JSON dumps) */
+function vdLabel(key) {
+  const names = {
+    regNo:'Registration number', vin:'VIN / chassis number',
+    fc:'Fitness certificate', puc:'Pollution certificate', odo:'Odometer',
+    startOdo:'Starting odometer', endOdo:'Ending odometer', lastOdo:'Last odometer',
+    nextDueKm:'Next due odometer', nextServiceOdo:'Next service odometer',
+    lastDate:'Last service date', lastOdo:'Last service odometer',
+    intervalKm:'Distance interval', intervalDays:'Time interval',
+    remainingKm:'Kilometres remaining', remainingDays:'Days remaining',
+    policyNo:'Policy number', premium:'Premium', reminderDays:'Reminder notice',
+    assignedToday:'Assigned today', fuelType:'Fuel type', batteryCapacity:'Battery capacity',
+    tankCapacity:'Tank capacity', startDate:'Start date', expiryDate:'Expiry date',
+    issueDate:'Issue date', nextDueDate:'Next due date', vehicleName:'Vehicle',
+    station:'Fuel station', vendor:'Service centre', litres:'Fuel quantity',
+    kwh:'Energy', kmPerKwh:'Efficiency', rate:'Unit rate',
+    wheelAlignment:'Wheel alignment', wheelBalancing:'Wheel balancing',
+    tyreRotation:'Tyre rotation', createdAt:'Created', updatedAt:'Updated'
+  };
+  return names[key] || key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/^./, c=>c.toUpperCase());
+}
+function vdIsEmpty(v) {
+  return v == null || v === '' || (Array.isArray(v)&&v.length===0) ||
+    (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+}
+function vdFormat(v, key='') {
+  if (vdIsEmpty(v)) return '—';
+  if (typeof v === 'boolean') return v?'Yes':'No';
+  if (typeof v === 'number') {
+    const n = v.toLocaleString('en-IN',{maximumFractionDigits:2});
+    if (['cost','premium','amount','totalCost'].includes(key)) return `₹${n}`;
+    if (/(?:odo|odometer|distance|remainingKm|nextDueKm|intervalKm)$/i.test(key)) return `${n} km`;
+    if (/(?:days|reminderDays)$/i.test(key)) return `${n} days`;
+    if (key === 'litres' || key === 'tankCapacity') return `${n} L`;
+    if (key === 'batteryCapacity' || key === 'kwh') return `${n} kWh`;
+    if (key === 'mileage') return `${n} km/L`;
+    return n;
+  }
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(v)) {
+    const date = new Date(v.slice(0,10)+'T12:00:00');
+    return Number.isNaN(date.getTime()) ? v : date.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  }
+  return String(v);
+}
+function vdFields(record, omit=[]) {
+  const skip = new Set(['id','vehicleId','createdAt','updatedAt','image','password','token',...omit]);
+  return Object.entries(record||{}).filter(([key,val])=>!skip.has(key) && !vdIsEmpty(val) && typeof val!=='object')
+    .map(([key,val])=>`<div class="vd-field"><div class="vd-field-label">${esc(vdLabel(key))}</div><div class="vd-field-value">${esc(vdFormat(val,key))}</div></div>`).join('');
+}
+function vdNested(record, skipKeys=[]) {
+  const skip = new Set(['id','vehicleId','createdAt','updatedAt','image','password','token',...skipKeys]);
+  return Object.entries(record||{}).filter(([key,val])=>!skip.has(key) && !vdIsEmpty(val) && val && typeof val==='object')
+    .map(([key,val])=>{
+      const entries = Array.isArray(val) ? val : [val];
+      return `<div class="vd-subsection"><div class="vd-subtitle">${esc(vdLabel(key))}</div>`+
+        entries.map((entry,i)=>typeof entry==='object' && entry ?
+          `<div class="vd-info-grid">${vdFields(entry)}${vdNested(entry)}</div>` :
+          `<div class="vd-field-value">${esc(vdFormat(entry))}</div>`).join('')+`</div>`;
+    }).join('');
+}
+function vdRecord(record) {
+  const fields=vdFields(record), nested=vdNested(record);
+  return `<div class="vd-info-grid">${fields||(!nested?'<div class="vd-muted">No details available.</div>':'')}</div>${nested}`;
+}
+function vdCard(title, content, count=null) {
+  return `<section class="card vd-section"><div class="vd-section-head"><h2>${esc(title)}</h2>${count!==null?`<span class="vd-count">${count}</span>`:''}</div>${content}</section>`;
+}
+function vdHistory(title, items) {
+  const filtered=(items||[]).slice().sort(newestFirst);
+  if (!filtered.length) return vdCard(title,'<div class="vd-muted">No records available.</div>',0);
+  const body=filtered.map((record,i)=>{
+    const dt=vdFormat(record.date||record.createdAt||record.startDate||'', 'date');
+    const label=record.category||record.purpose||record.station||record.vendor||`${title.replace(/ history$/,'')} entry`;
+    const detail=dt!=='—' ? `${dt} · ${label}` : label;
+    return `<details class="vd-record" ${i===0?'open':''}><summary><span class="vd-record-title">${esc(detail)}</span><span class="vd-chevron" aria-hidden="true">⌄</span></summary><div class="vd-record-body">${vdRecord(record)}</div></details>`;
+  }).join('');
+  return vdCard(title,body,filtered.length);
 }
 async function appendVehicleRecords(v, syncError) {
-  const card = (title, body) => `<div class="card"><div class="card-title">${esc(title)}</div>${body}</div>`;
-  const rows = (items) => items.length ? items.map(r=>`<div class="grid2" style="padding:12px 0;border-bottom:1px solid var(--border)">${recordFields(r)}</div>`).join('') : '<div style="color:var(--text-dim)">No records available.</div>';
-  const states = categoriesFor(v).map(c=>computeScheduleStatus(v,c));
-  const service = states.filter(s=>s.status!=='Not Set').sort((a,b)=>({Overdue:0,'Due Soon':1,'On Time':2}[a.status]-{Overdue:0,'Due Soon':1,'On Time':2}[b.status]));
-  const summary = `<div class="grid2">${recordFields({nextServiceDate:v.nextServiceDate,nextServiceOdo:v.nextServiceOdo})}</div>`;
-  const serviceRows = service.map(s=>`<div style="padding:12px 0;border-bottom:1px solid var(--border)"><div class="row-between"><strong>${esc(s.category)}</strong><span class="chip ${scheduleStatusLevel(s.status)}">${esc(s.status)}</span></div><div class="grid2 mt8">${recordFields(s)}</div></div>`).join('');
-  const body = $('#vdBody');
-  body.insertAdjacentHTML('afterbegin', card('Service schedule',summary+(syncError?'Service schedules could not be refreshed.':serviceRows||'No category schedules set.')));
-  body.insertAdjacentHTML('beforeend',card('Vehicle information',`<div class="grid2">${recordFields(v)}</div>`));
-  if(syncError) body.insertAdjacentHTML('beforeend',card('Vehicle history','Unable to refresh history. Reload to retry.'));
-  else {
-    for(const [title,items] of [['Maintenance history',DB.maint.byVehicle(v.id)],['Fuel history',DB.fuel.byVehicle(v.id)],['Charging history',DB.ev.byVehicle(v.id)],['Trip history',DB.trips.byVehicle(v.id)]]) {
-      body.insertAdjacentHTML('beforeend',card(title,rows(items.slice().sort(newestFirst))));
-    }
+  const body=$('#vdBody');
+  const states=categoriesFor(v).map(c=>computeScheduleStatus(v,c));
+  const rank={Overdue:0,'Due Soon':1,'On Time':2};
+  const services=states.filter(s=>s.status!=='Not Set').sort((a,b)=>(rank[a.status]??3)-(rank[b.status]??3));
+  let schedule=`<div class="vd-info-grid">${vdFields({nextServiceDate:v.nextServiceDate,nextServiceOdo:v.nextServiceOdo})}</div>`;
+  if (syncError) schedule+='<p class="vd-muted">Unable to refresh schedule data.</p>';
+  if (!services.length) schedule+='<p class="vd-muted">No service schedules configured.</p>';
+  schedule+=services.map((s,i)=>{
+    const status=s.status||'On Time';
+    const severity=status==='Overdue'?'red':status==='Due Soon'?'orange':'green';
+    const km=Number(s.remainingKm);
+    const subtitle=Number.isFinite(km) ? `${Math.abs(km).toLocaleString('en-IN')} km ${km<0?'overdue':'remaining'}` : '';
+    return `<details class="vd-record" ${i===0?'open':''}><summary><span class="vd-record-title">${esc(s.category)}<small>${esc(subtitle)}</small></span><span class="chip ${severity}">${esc(status)}</span><span class="vd-chevron" aria-hidden="true">⌄</span></summary><div class="vd-record-body"><div class="vd-info-grid">${vdFields(s,['category','status'])}</div></div></details>`;
+  }).join('');
+  body.insertAdjacentHTML('afterbegin',vdCard('Service schedule',schedule,services.length));
+  const basics=vdFields(v,['insurance','puc','fc','documents','wheelAlignment','wheelBalancing','tyreRotation','battery','tyres']);
+  const other=vdNested(v,['insurance','puc','fc','documents','wheelAlignment','wheelBalancing','tyreRotation','battery','tyres']);
+  body.insertAdjacentHTML('beforeend',vdCard('Vehicle information',`<div class="vd-info-grid">${basics}</div>${other}`));
+  if(syncError) {
+    body.insertAdjacentHTML('beforeend',vdCard('Vehicle history','<div class="vd-muted">Unable to refresh history. Reload to retry.</div>'));
+  } else {
+    for(const [title,records] of [
+      ['Maintenance history',DB.maint.byVehicle(v.id)],
+      ['Fuel history',DB.fuel.byVehicle(v.id)],
+      ['Charging history',DB.ev.byVehicle(v.id)],
+      ['Trip history',DB.trips.byVehicle(v.id)]
+    ]) body.insertAdjacentHTML('beforeend',vdHistory(title,records));
   }
-  body.insertAdjacentHTML('beforeend', '<div class="card" id="vehicleDocuments"><div class="card-title">Documents</div>Loading documents…</div>');
+  body.insertAdjacentHTML('beforeend','<section class="card vd-section" id="vehicleDocuments"><div class="vd-section-head"><h2>Documents</h2></div><div class="vd-muted">Loading documents…</div></section>');
   try {
-    const result = await getDocument(encodeURIComponent(v.id));
-    if(!result.success) throw Error('Documents unavailable');
-    $('#vehicleDocuments').innerHTML = '<div class="card-title">Documents</div>'+rows(result.data?[result.data]:[]);
-  } catch(e) { $('#vehicleDocuments').textContent = 'Unable to load documents. Reload to retry.'; }
+    const response=await getDocument(encodeURIComponent(v.id));
+    if(!response.success) throw new Error('Documents unavailable');
+    const doc=response.data||{};
+    const docFields=vdFields(doc);
+    const nested=vdNested(doc);
+    $('#vehicleDocuments').innerHTML=`<div class="vd-section-head"><h2>Documents</h2></div><div class="vd-info-grid">${docFields}</div>${nested||(!docFields?'<div class="vd-muted">No documents available.</div>':'')}`;
+  } catch (error) {
+    $('#vehicleDocuments').innerHTML='<div class="vd-section-head"><h2>Documents</h2></div><div class="vd-muted">Unable to load documents. Reload to retry.</div>';
+  }
 }
 
 function boot(){

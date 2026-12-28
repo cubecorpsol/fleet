@@ -610,3 +610,29 @@ button, input, select, textarea{ font-family:inherit; }
   .documents-page .document-item { padding: 12px; gap: 8px; }
   .documents-page .document-actions { gap: 6px; }
 }
+
+
+/* Vehicle Details — structured record display */
+.vd-section{overflow:hidden}
+.vd-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.vd-section-head h2{margin:0;font:700 15px var(--font-display);color:var(--text)}
+.vd-count{font:600 11px var(--font-mono);color:var(--text-dim);background:var(--surface-2);padding:5px 9px;border-radius:99px}
+.vd-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;min-width:0}
+.vd-field{min-width:0;overflow-wrap:anywhere}
+.vd-field-label{color:var(--text-dim);font-size:11px;line-height:1.4;margin-bottom:4px}
+.vd-field-value{color:var(--text);font-size:13px;line-height:1.5;font-weight:550;overflow-wrap:anywhere;white-space:pre-wrap}
+.vd-subsection{border:1px solid var(--border);background:var(--surface-2);padding:12px;border-radius:12px;margin-top:12px}
+.vd-subtitle{font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px}
+.vd-muted{color:var(--text-dim);font-size:13px;line-height:1.5}
+.vd-record{border-top:1px solid var(--border)}
+.vd-record:last-child{border-bottom:1px solid var(--border)}
+.vd-record summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:54px;padding:10px 0;list-style:none}
+.vd-record summary::-webkit-details-marker{display:none}
+.vd-record-title{font-size:13px;font-weight:650;min-width:0;overflow-wrap:anywhere;flex:1}
+.vd-record-title small{display:block;font-size:11px;font-weight:450;color:var(--text-dim);margin-top:4px}
+.vd-chevron{color:var(--text-dim);font-size:19px;transition:transform .2s ease}
+.vd-record[open] .vd-chevron{transform:rotate(180deg)}
+.vd-record-body{padding:0 0 16px}
+.vd-record:focus-within{outline-offset:2px}
+@media(max-width:360px){.vd-info-grid{gap:12px 8px}.vd-field-value{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.vd-chevron{transition:none}}
