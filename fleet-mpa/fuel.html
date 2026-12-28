@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<title>Fleet Manager — Fuel / Charging</title>
+<meta name="theme-color" content="#14171C" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- LIST VIEW -->
+  <section class="screen active" id="listView">
+    <div class="topbar">
+      <div><h1>Fuel / Charging</h1><div class="sub">Tap a vehicle to add or view entries</div></div>
+      <button class="icon-btn" id="themeToggle">🌙</button>
+    </div>
+    <div id="vehicleList"></div>
+  </section>
+
+  <!-- DETAIL VIEW -->
+  <section class="screen" id="detailView">
+    <div class="topbar">
+      <button class="icon-btn" onclick="location.href='fuel.html'">←</button>
+      <div style="flex:1;text-align:center;"><h1 id="vdName" style="font-size:18px;"></h1></div>
+      <div style="width:42px;"></div>
+    </div>
+    <div id="formWrap"></div>
+    <div class="section-head"><h2>Past Entries</h2></div>
+    <div id="entryList"></div>
+  </section>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn" data-page="index.html" onclick="location.href='index.html'"><span class="ic">🏠</span>Home</button>
+    <button class="nav-btn" data-page="vehicles.html" onclick="location.href='vehicles.html'"><span class="ic">🚗</span>Vehicles</button>
+    <button class="nav-btn" data-page="fuel.html" onclick="location.href='fuel.html'"><span class="ic">⛽</span>Fuel / Charging</button>
+    <button class="nav-btn" data-page="documents.html" onclick="location.href='documents.html'">
+    <span class="ic">📄</span>Documents
+</button>
+
+<button class="nav-btn" data-page="maintenance.html" onclick="location.href='maintenance.html'">
+    <span class="ic">🔧</span>Maintenance
+</button>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="js/common.js"></script>
+<script src="js/fuel-api.js"></script>
+<script src="js/fuel-entry-api.js"></script>
+<script>
+initPage('fuel.html');
+
+/* ============================== LIST VIEW ============================== */
+async function renderVehicleList() {
+
+  const res = await getVehicles();
+
+  if (!res.success) {
+    toast("Failed to load vehicles");
+    return;
+  }
+
+ const vehicles = res.vehicles || [];
+  $('#vehicleList').innerHTML = vehicles.length
+    ? vehicles.map(v => {
+
+        const isEV = v.fuelType === "Electric (EV)";
+
+        return `
+        <div class="card">
+          <div class="vehicle-card"
+               style="cursor:pointer;"
+               onclick="location.href='fuel.html?vehicle=${v.id}'">
+
+            <div class="vehicle-thumb">
+              ${isEV ? "🔋" : "⛽"}
+            </div>
+
+            <div class="main" style="flex:1;">
+              <div class="title">${v.name}</div>
+              <div class="meta">${v.regNo}</div>
+            </div>
+
+            <span class="chip ${isEV ? "teal" : "neutral"}">
+              ${isEV ? "EV" : v.fuelType}
+            </span>
+
+          </div>
+        </div>
+        `;
+
+      }).join("")
+
+    : `
+      <div class="empty">
+        <div class="ic">⛽</div>
+        No vehicles found.
+      </div>
+    `;
+}
+/* ============================== DETAIL VIEW ============================== */
+async function renderDetail(vid){
+  const res = await getVehicle(vid);
+
+if (!res.success) {
+  location.href = "fuel.html";
+  return;
+}
+
+const v = res.data;
+  if(!v){ location.href = 'fuel.html'; return; }
+  const history=await getFuelHistory(v.id); if(!history.success){toast('Unable to load history');return;}
+  const oldEv=DB.ev.all(); const backup=DB._get('fleet_ev_legacy_backup',[]); const ids=new Set(backup.map(e=>e.id)); DB._set('fleet_ev_legacy_backup',backup.concat(oldEv.filter(e=>!ids.has(e.id)))); DB.fuel.save(DB.fuel.all().filter(e=>e.vehicleId!==v.id).concat((history.data||[]).filter(e=>e.units==null))); DB.ev.save(oldEv.filter(e=>e.vehicleId!==v.id).concat((history.data||[]).filter(e=>e.units!=null)));
+  const isEV = v.fuelType === 'Electric (EV)';
+  $('#vdName').textContent = v.name;
+  if (isEV) {
+    renderEvForm(v);
+} else {
+    await renderFuelForm(v);
+}
+  renderEntries(v, isEV);
+}
+
+function lastKnownOdo(v){
+  // Prefer the most recent fuel/EV entry's ending odometer, else the vehicle's stored odometer.
+  const fuel = DB.fuel.byVehicle(v.id), ev = DB.ev.byVehicle(v.id);
+  const lastFuel = fuel.length ? fuel[fuel.length-1].endOdo : 0;
+  const lastEv = ev.length ? ev[ev.length-1].endOdo : 0;
+  return Math.max(v.odometer||0, lastFuel, lastEv);
+}
+
+async function renderFuelForm(v){
+  $('#formWrap').innerHTML = `
+    <div class="card">
+      <div class="card-title">Add Fuel Entry</div>
+      <div class="field"><label>Date</label><input id="fuDate" type="date" value="${todayISO()}"></div>
+      <div class="field mb0"><label>Vehicle</label><div class="mono" style="padding:10px 0;font-weight:600;">${esc(v.name)} — ${esc(v.regNo)}</div></div>
+      <div class="grid2">
+        <div class="field"><label>Starting Odometer (km)</label><input id="fuStart" type="number"></div>
+        <div class="field"><label>Ending Odometer (km)</label><input id="fuEnd" type="number"></div>
+      </div>
+      <div class="field mb0"><label>Total (km)</label><div class="mono" id="fuTotalKm" style="font-size:20px;font-weight:700;padding:6px 0;">0 km</div></div>
+      <div class="grid2 mt16">
+        <div class="field"><label>Fuel Rate / Litre (₹)</label><input id="fuRate" type="number" step="0.01"></div>
+        <div class="field"><label>Fuel Filled (Litres)</label><input id="fuLitres" type="number" step="0.01"></div>
+      </div>
+      <div class="grid2">
+    <div class="field">
+        <label>Total Fuel Filling Cost (₹)</label>
+        <input id="fuTotalCost" type="number" step="0.01">
+    </div>
+
+    <div class="field mb0">
+        <label>Mileage (km/L)</label>
+        <div class="mono" id="fuMileage"
+             style="font-size:18px;font-weight:700;padding:6px 0;">
+            —
+        </div>
+    </div>
+</div>
+      <div class="field mt16"><label>Fuel Station</label><input id="fuStation" placeholder="e.g. Indian Oil, Anna Nagar"></div>
+      <button class="btn mt8" id="saveFuelBtn">Save Fuel Entry</button>
+    </div>
+  `;
+  const history = await getFuelHistory(v.id);
+  console.log(history.data);
+if (history.success && history.data.length) {
+
+    const lastEntry = history.data[0];
+
+    $('#fuStart').value = lastEntry.endOdo;
+
+} else {
+
+    $('#fuStart').value = v.odometer || "";
+
+}
+  function recalc(changed = "") {
+
+    const s = Number($("#fuStart").value) || 0;
+    const e = Number($("#fuEnd").value) || 0;
+
+    const km = Math.max(0, e - s);
+    $("#fuTotalKm").textContent = km + " km";
+
+    let rate = parseFloat($("#fuRate").value) || 0;
+    let litres = parseFloat($("#fuLitres").value) || 0;
+    let cost = parseFloat($("#fuTotalCost").value) || 0;
+
+    if (changed === "rate") {
+
+        if (litres > 0)
+            cost = rate * litres;
+
+        $("#fuTotalCost").value = cost ? cost.toFixed(2) : "";
+
+    }
+
+    else if (changed === "litres") {
+
+        if (rate > 0)
+            cost = rate * litres;
+        else if (cost > 0)
+            rate = cost / litres;
+
+        $("#fuRate").value = rate ? rate.toFixed(2) : "";
+        $("#fuTotalCost").value = cost ? cost.toFixed(2) : "";
+
+    }
+
+    else if (changed === "cost") {
+
+        if (rate > 0)
+            litres = cost / rate;
+        else if (litres > 0)
+            rate = cost / litres;
+
+        $("#fuRate").value = rate ? rate.toFixed(2) : "";
+        $("#fuLitres").value = litres ? litres.toFixed(2) : "";
+
+    }
+
+    else {
+
+        if (rate > 0 && litres > 0 && !cost) {
+            cost = rate * litres;
+            $("#fuTotalCost").value = cost.toFixed(2);
+        }
+
+        if (cost > 0 && rate > 0 && !litres) {
+            litres = cost / rate;
+            $("#fuLitres").value = litres.toFixed(2);
+        }
+
+        if (cost > 0 && litres > 0 && !rate) {
+            rate = cost / litres;
+            $("#fuRate").value = rate.toFixed(2);
+        }
+
+    }
+
+    $("#fuMileage").textContent =
+        (km > 0 && litres > 0)
+            ? (km / litres).toFixed(1) + " km/L"
+            : "—";
+}
+
+$("#fuStart").onchange = () => recalc();
+$("#fuEnd").onchange = () => recalc();
+$("#fuRate").onchange = () => recalc("rate");
+$("#fuLitres").onchange = () => recalc("litres");
+$("#fuTotalCost").onchange = () => recalc("cost");
+
+recalc();
+
+  $('#saveFuelBtn').onclick = async () => {
+
+    const start = Number($('#fuStart').value);
+    const end = Number($('#fuEnd').value);
+    const litres = Number($('#fuLitres').value);
+    const rate = Number($('#fuRate').value);
+
+    if (end <= start) {
+        toast("Ending odometer must be greater than starting");
+        return;
+    }
+
+    if (!(litres > 0)) {
+        toast("Enter fuel filled (litres)");
+        return;
+    }
+
+    const fuelData = {
+        vehicleId: v.id,
+        date: $('#fuDate').value,
+        startOdo: start,
+        endOdo: end,
+        distance: end - start,
+        litres,
+        rate,
+        cost: Math.round(rate * litres),
+        mileage: Number(((end - start) / litres).toFixed(2)),
+        station: $('#fuStation').value
+    };
+
+    const res = await addFuelEntry(fuelData);
+
+    if (res.success) {
+        toast("Fuel entry saved successfully"); await renderDetail(v.id);
+    } else {
+        toast("Failed to save fuel entry");
+    }
+
+};
+}
+
+function renderEvForm(v){
+  $('#formWrap').innerHTML = `
+    <div class="card">
+      <div class="card-title">Add Charging Entry</div>
+      <div class="field"><label>Date</label><input id="evDate" type="date" value="${todayISO()}"></div>
+      <div class="field mb0"><label>Vehicle</label><div class="mono" style="padding:10px 0;font-weight:600;">${esc(v.name)} — ${esc(v.regNo)}</div></div>
+      <div class="grid2">
+        <div class="field"><label>Starting Odometer (km)</label><input id="evStart" type="number"></div>
+        <div class="field"><label>Ending Odometer (km)</label><input id="evEnd" type="number"></div>
+      </div>
+      <div class="field mb0"><label>Total (km)</label><div class="mono" id="evTotalKm" style="font-size:20px;font-weight:700;padding:6px 0;">0 km</div></div>
+      <div class="grid2 mt16">
+        <div class="field"><label>Charging Rate / kWh (₹)</label><input id="evRate" type="number" step="0.01"></div>
+        <div class="field"><label>Units Charged (kWh)</label><input id="evUnits" type="number" step="0.01"></div>
+      </div>
+      <div class="grid2">
+        <div class="field mb0"><label>Total Charging Cost (₹)</label><div class="mono" id="evTotalCost" style="font-size:18px;font-weight:700;padding:6px 0;">₹0</div></div>
+        <div class="field mb0"><label>Efficiency (km/kWh)</label><div class="mono" id="evEff" style="font-size:18px;font-weight:700;padding:6px 0;">—</div></div>
+      </div>
+      <div class="field mt16"><label>Charging Location</label><input id="evLocation" placeholder="e.g. Home, Highway DC station"></div>
+      <button class="btn mt8" id="saveEvBtn">Save Charging Entry</button>
+    </div>
+  `;
+  $('#evStart').value = lastKnownOdo(v);
+  const recalc = () => {
+    const s = Number($('#evStart').value)||0, e = Number($('#evEnd').value)||0;
+    const km = Math.max(0, e-s);
+    $('#evTotalKm').textContent = km + ' km';
+    const rate = Number($('#evRate').value)||0, units = Number($('#evUnits').value)||0;
+    $('#evTotalCost').textContent = fmtMoney(rate*units);
+    $('#evEff').textContent = (units>0 && km>0) ? (km/units).toFixed(2)+' km/kWh' : '—';
+  };
+  ['evStart','evEnd','evRate','evUnits'].forEach(id => $('#'+id).oninput = recalc);
+  recalc();
+
+  $('#saveEvBtn').onclick = async () => {
+    const start = Number($('#evStart').value), end = Number($('#evEnd').value);
+    const units = Number($('#evUnits').value), rate = Number($('#evRate').value);
+    if(end <= start){ toast('Ending odometer must be greater than starting'); return; }
+    if(!(units>0)){ toast('Enter units charged (kWh)'); return; }
+    const km = end - start;
+    const e = { id:uid(), date:$('#evDate').value, vehicleId:v.id, startOdo:start, endOdo:end, distance:km,
+      rate, units, cost: Math.round(rate*units), efficiency: Number((km/units).toFixed(2)), location:$('#evLocation').value };
+    const result=await addFuelEntry(e); if(!result.success){toast("Charging save failed");return;}
+    toast('Charging entry saved');
+    renderDetail(v.id);
+  };
+}
+
+async function renderEntries(v, isEV){
+const res = await getFuelHistory(v.id);
+
+if (!res.success) {
+    toast("Failed to load history");
+    return;
+}
+
+const entries = (res.data || []).filter(e=>isEV ? e.units!=null : e.units==null).sort(newestFirst);
+  if(!entries.length){ $('#entryList').innerHTML = `<div class="empty" style="padding:16px;"><div class="ic">${isEV?'🔋':'⛽'}</div>No entries yet for this vehicle.</div>`; return; }
+  $('#entryList').innerHTML = entries.map(en => isEV ? `
+    <div class="card fuel-history-card">
+      <div class="row-between"><div class="title" >${en.distance} km</div><span class="chip teal">${en.efficiency?en.efficiency.toFixed(2)+' km/kWh':'—'}</span></div>
+      <div class="grid2 mt8">
+        <div><span style="font-size:12px;color:var(--text-dim);">Odometer</span><div class="mono">
+🚗 ${en.startOdo.toLocaleString()} → ${en.endOdo.toLocaleString()} km
+</div></div>
+        <div><span style="font-size:12px;color:var(--text-dim);">Units</span><div class="mono">${en.units} kWh</div></div>
+      </div>
+      <div class="row-between mt8"><span class="amt mono">${fmtMoney(en.cost)}</span><span style="font-size:12px;color:var(--text-dim);">${fmtDate(en.date)} · ${esc(en.location||'')}</span></div>
+    </div>` : `
+    <div class="card fuel-history-card">
+
+    
+
+   <div class="entry-header">
+
+    <div class="title" style="font-weight:700;">
+        ${en.distance} km
+    </div>
+
+    <button
+        class="fuel-delete-btn"
+        onclick="confirmDeleteFuel('${en.id}')"
+        title="Delete">
+
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M3 6H21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M8 6V4H16V6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M19 6L18 20H6L5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M10 10V17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M14 10V17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+
+    </button>
+
+    <span class="chip green">
+        ${Number(en.litres)>0 && Number(en.endOdo)>Number(en.startOdo) ? ((Number(en.endOdo)-Number(en.startOdo))/Number(en.litres)).toFixed(1)+' km/L' : '—'}
+    </span>
+
+</div>
+      <div class="grid2 mt8">
+        <div><span style="font-size:12px;color:var(--text-dim);">Odometer</span><div class="mono">${en.startOdo} → ${en.endOdo} km</div></div>
+        <div><span style="font-size:12px;color:var(--text-dim);">Litres</span><div class="mono">
+⛽ ${en.litres} L × ₹${en.rate || 0}
+</div></div>
+      </div>
+      <div class="row-between mt8"><span class="amt mono">${fmtMoney(en.cost)}</span><span style="font-size:12px;color:var(--text-dim);">${fmtDate(en.date)} · ${esc(en.station||'')}</span></div>
+    </div>`
+  ).join('');
+}
+let fuelIdToDelete = null;
+
+function confirmDeleteFuel(id) {
+    fuelIdToDelete = id;
+
+    if (confirm("Are you sure you want to delete this fuel entry?")) {
+        deleteFuel();
+    }
+}
+
+async function deleteFuel() {
+
+    const res = await deleteFuelEntry(fuelIdToDelete);
+
+    if (res.success) {
+
+        toast("Fuel entry deleted successfully");
+
+        const vehicleId = qs("vehicle");
+        renderDetail(vehicleId);
+
+    } else {
+
+        toast("Failed to delete fuel entry");
+
+    }
+
+    fuelIdToDelete = null;
+}
+
+function boot(){
+  const id = qs('vehicle');
+  if(id){
+    $('#listView').classList.remove('active');
+    $('#detailView').classList.add('active');
+    renderDetail(id);
+  } else {
+    $('#detailView').classList.remove('active');
+    $('#listView').classList.add('active');
+    renderVehicleList();
+  }
+}
+boot();
+renderVehicleList();
+</script>
+</body>
+</html>

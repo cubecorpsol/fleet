@@ -1,0 +1,13 @@
+backend/firebase-key.json
+backend/.env
+backend/node_modules/
+# Sensitive files
+.env
+.env.*
+!.env.example
+*.key
+*.crt
+*.pem
+*serviceAccount*.json
+*service-account*.json
+node_modules/

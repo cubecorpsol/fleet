@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<title>Fleet Manager — Home</title>
+<meta name="theme-color" content="#14171C" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+#gaugeRow{grid-template-columns:repeat(2,minmax(0,1fr))}
+#gaugeRow .gauge{min-width:0;overflow:hidden}
+#gaugeRow .gauge-core{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;transition:opacity 250ms ease,transform 250ms ease}
+#gaugeRow .gauge-ring{position:relative;display:flex}
+#gaugeRow .gauge-ring .val{top:50%;left:50%;transform:translate(-50%,-50%)}
+#gaugeRow .gauge[aria-expanded="true"] .gauge-core{opacity:0;transform:scale(.92);pointer-events:none;visibility:hidden;transition:opacity 250ms ease,transform 250ms ease,visibility 0s 250ms}
+#gaugeRow .service-inline{position:absolute;inset:8px;display:flex;flex-direction:column;min-width:0;opacity:0;transform:translateY(6px);visibility:hidden;pointer-events:none;transition:opacity 250ms ease,transform 250ms ease,visibility 0s 250ms}
+#gaugeRow .gauge[aria-expanded="true"] .service-inline{opacity:1;transform:none;visibility:visible;pointer-events:auto;transition:opacity 250ms ease,transform 250ms ease}
+#gaugeRow .service-head{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;font-weight:600;padding:3px 2px 6px;border-bottom:1px solid var(--border)}
+#gaugeRow .service-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+#gaugeRow .service-item{display:flex;align-items:center;justify-content:space-between;gap:4px 6px;flex-wrap:wrap;background:var(--surface-2);border-radius:7px;padding:6px;margin:4px 0;font-size:11px}
+#gaugeRow .service-item>div{min-width:0;overflow-wrap:anywhere}
+#gaugeRow .service-reg{font-weight:700;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#gaugeRow .service-item .chip{font-size:10px;padding:3px 5px;white-space:normal;max-width:100%;overflow-wrap:break-word}
+@media(prefers-reduced-motion:reduce){#gaugeRow .gauge-core,#gaugeRow .service-inline{transition:none!important}}
+#gaugeRow .gauge:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+/* Login-only styling */
+#loginScreen{min-height:100vh;min-height:100dvh;align-items:center;padding:24px 16px;}
+#loginScreen .login-panel{width:100%;max-width:390px;padding:32px;background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.06);}
+#loginScreen .login-brand{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;margin-bottom:30px;}
+#loginScreen .login-logo{width:40px;height:40px;border-radius:12px;margin:0;background:var(--amber-dim);color:var(--text);}
+#loginScreen svg{width:22px;height:22px;}
+#loginScreen .login-title{font-size:27px;line-height:1.2;margin-bottom:8px;}
+#loginScreen .login-sub{margin:0 0 26px;line-height:1.5;}
+#loginScreen .field{margin-bottom:18px;}
+#loginScreen .field input{min-height:48px;font-size:16px;}
+#loginScreen .login-password{position:relative;}
+#loginScreen .login-password input{padding-right:54px;}
+#passwordToggle{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;color:var(--text-dim);border-radius:8px;cursor:pointer;}
+#loginScreen button:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+#loginScreen .login-error{margin:0 0 14px;line-height:1.5;}
+#loginSubmit{min-height:48px;}
+#loginSubmit:disabled{opacity:.65;cursor:wait;}
+@media(max-width:380px){#loginScreen .login-panel{padding:24px 20px;}}
+
+/* Reference dashboard: mobile-first proportions, unchanged card interactions. */
+[data-theme="dark"]{--bg:#11161c;--surface:#181e25;--surface-2:#232a33;--surface-3:#2d353f;--border:#353d46;--text:#f0f2f5;--text-dim:#a2aab5;--text-faint:#a2aab5;--amber:#ffb62e;--red:#ff4b50;--green:#29cc63;--green-dim:#153a25}
+.dashboard-refined{--nav-h:66px;font-family:var(--font-body)}
+.dashboard-refined .screen{padding:20px 16px calc(var(--nav-h) + 24px + var(--safe-b))}
+.dashboard-refined .topbar{padding:12px 16px 18px;position:relative;backdrop-filter:none;background:none}
+.dashboard-refined .topbar h1{font-family:var(--font-body);font-size:24px;font-weight:700;letter-spacing:-.025em}
+.dashboard-refined .topbar .sub{font-size:14px;margin-top:4px}
+.dashboard-refined .icon-btn{width:44px;height:44px}
+.dashboard-refined .icon-btn svg{width:23px;height:23px}
+.dashboard-refined #gaugeRow{gap:13px;margin-bottom:16px}
+.dashboard-refined #gaugeRow .gauge{height:clamp(145px,41vw,190px);min-height:0;border-radius:16px;padding:12px 6px}
+.dashboard-refined #gaugeRow .gauge-ring{width:clamp(78px,23vw,110px);height:clamp(78px,23vw,110px)}
+.dashboard-refined #gaugeRow .gauge-ring>svg{width:100%;height:100%}
+.dashboard-refined #gaugeRow .gauge-ring circle{stroke-width:5.5}
+.dashboard-refined .gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.dashboard-refined #gaugeRow .gauge-center svg{width:24px;height:24px;color:var(--text)}
+.dashboard-refined #gaugeRow .gauge-center .val{position:static;transform:none;font-family:var(--font-body);font-size:24px;font-weight:700;line-height:1.1}
+.dashboard-refined #gaugeRow .label{color:var(--text);font-size:13px;margin-top:9px;font-weight:400}
+.dashboard-refined #gaugeRow .service-head svg{width:16px;height:16px;display:block}
+.dashboard-refined .card{border-radius:16px;padding:16px;margin-bottom:14px}
+.dashboard-refined .card-title{font-family:var(--font-body);font-size:16px;font-weight:700;margin-bottom:10px}
+.dashboard-refined .card-title small{font-size:12px;font-weight:600}
+.dashboard-refined .vehicle-thumb{width:52px;height:52px;border:1px solid var(--border);background:var(--surface-2);border-radius:11px}
+.dashboard-refined .vehicle-card{gap:14px}
+.dashboard-refined .vehicle-card .title{font-size:14px;font-weight:700}
+.dashboard-refined .vehicle-card .meta{font-size:12px;margin-top:4px}
+.dashboard-refined .vehicle-card .meta .mono{font-family:inherit}
+.dashboard-refined .dashboard-mileage{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dashboard-refined .vehicle-card .chip{font-size:11px;font-weight:600;padding:4px 10px}
+.bottom-nav .nav-btn .ic svg{width:23px;height:23px;display:block}
+.dashboard-refined .nav-btn{height:66px;padding:8px 2px 5px;gap:5px;font-size:10px;line-height:1.2}
+@media(max-width:360px){.dashboard-refined .screen{padding-left:12px;padding-right:12px}.dashboard-refined .topbar{padding-left:8px;padding-right:8px}.dashboard-refined .vehicle-card{gap:8px}.dashboard-refined .vehicle-thumb{width:42px;height:42px}.dashboard-refined .vehicle-card .title{font-size:12px}.dashboard-refined .dashboard-mileage{font-size:12px}}
+
+</style>
+</head>
+<body>
+
+<!-- ===================== LOGIN ===================== -->
+<div id="loginScreen" class="login-wrap">
+  <main class="login-panel" aria-labelledby="loginHeading">
+    <div class="login-brand"><div class="login-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16V6h12v10M15 9h4l3 4v3h-2M3 16h2m4 0h7"/><circle cx="7" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></svg></div><span>Fleet Manager</span></div>
+    <h1 id="loginHeading" class="login-title">Welcome back</h1>
+    <p class="login-sub">Sign in to manage your fleet.</p>
+    <form id="loginForm">
+      <div class="field">
+        <label for="loginUser">User ID</label>
+        <input id="loginUser" type="text" autocomplete="username" value="Driver" readonly />
+      </div>
+      <div class="field">
+        <label for="loginPass">Password</label>
+        <div class="login-password">
+          <input id="loginPass" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+          <button id="passwordToggle" type="button" aria-label="Show password" aria-controls="loginPass" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path id="passwordSlash" d="m3 3 18 18" visibility="hidden"/></svg></button>
+        </div>
+      </div>
+      <p class="login-error" id="loginError" role="alert"></p>
+      <button type="submit" id="loginSubmit" class="btn">Sign in <span aria-hidden="true">→</span></button>
+    </form>
+  </main>
+</div>
+
+<!-- ===================== APP ===================== -->
+<div id="app" class="hide dashboard-refined">
+
+  <section class="screen active">
+    <div class="topbar">
+      <div>
+        <h1>Dashboard</h1>
+        <div class="sub" id="todayDate"></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="icon-btn" id="themeToggle" title="Toggle theme">🌙</button>
+        <button class="icon-btn" id="moreBtn" title="Settings & more" onclick="location.href='more.html'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m10 3 4 0 .7 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.9v2.8l1.8 1.9-2 3.5-2.3-1.2-2 .9L14 21h-4l-.7-2.5-2-.9L5 18.8l-2-3.5 1.8-1.9v-2.8L3 8.7l2-3.5 2.3 1.2 2-.9Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
+    </div>
+
+    <div class="gauge-row" id="gaugeRow"></div>
+     <div class="card">
+      <div class="card-title">Vehicles <small><a href="vehicles.html" style="color:var(--amber);text-decoration:none;">Manage <span aria-hidden="true">→</span></a></small></div>
+      <div id="vehiclesBox"></div>
+    </div>
+    
+    <div class="card">
+      <div class="card-title">Alerts & Reminders <small id="alertCount"></small></div>
+      <div id="alertsList"></div>
+      <div class="btn-row"><button class="btn secondary sm" id="enableNotifications">Enable notifications</button></div>
+      <div id="syncStatus" role="status" style="font-size:12px;color:var(--text-dim);margin-top:8px;"></div>
+    </div>
+
+   
+
+
+
+    <div class="card">
+      <div class="card-title">This Month</div>
+      <div class="grid2">
+        <div>
+          <div style="color:var(--text-dim);font-size:12px;">Running KM</div>
+          <div class="mono" id="monthKm" style="font-size:20px;font-weight:700;">0</div>
+        </div>
+        <div>
+          <div style="color:var(--text-dim);font-size:12px;">Fuel + Charging Spend</div>
+          <div class="mono" id="monthSpend" style="font-size:20px;font-weight:700;">₹0</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Recent Trips <small><a href="trips.html" style="color:var(--amber);text-decoration:none;">View all</a></small></div>
+      <div id="recentTrips"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Pending Owner Approvals</div>
+      <div id="pendingApprovals"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Quick Links</div>
+      <div class="btn-row">
+        <button class="btn secondary sm" onclick="location.href='trips.html'">🧭 Trips</button>
+        <button class="btn secondary sm" onclick="location.href='expenses.html'">💰 Expenses</button>
+        <button class="btn secondary sm" onclick="location.href='approvals.html'">✅ Approvals</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- Bottom nav ---------- -->
+  <nav class="bottom-nav">
+    <button class="nav-btn" data-page="index.html" onclick="location.href='index.html'"><span class="ic">🏠</span>Home</button>
+    <button class="nav-btn" data-page="vehicles.html" onclick="location.href='vehicles.html'"><span class="ic">🚗</span>Vehicles</button>
+    <button class="nav-btn" data-page="fuel.html" onclick="location.href='fuel.html'"><span class="ic">⛽</span>Fuel / Charging</button>
+    <button class="nav-btn" data-page="documents.html" onclick="location.href='documents.html'">
+    <span class="ic">📄</span>Documents
+</button>
+
+<button class="nav-btn" data-page="maintenance.html" onclick="location.href='maintenance.html'">
+    <span class="ic">🔧</span>Maintenance
+</button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/common.js"></script>
+<script src="js/push.js"></script>
+<script>
+let expandedService = null;
+function renderGauge(value, label, color, panel, items=""){
+  const r = 36, c = 2*Math.PI*r;
+  const pct = Math.max(0, Math.min(1, value.pct ?? 1));
+  return `<div class="gauge" ${panel ? `role="button" tabindex="0" aria-controls="${panel}" aria-expanded="${expandedService===panel}" data-service-panel="${panel}" style="cursor:pointer;"` : ""}>
+    <div class="gauge-core"><div class="gauge-ring"><svg viewBox="0 0 88 88">
+      <circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="8"/>
+      <circle cx="44" cy="44" r="${r}" fill="none" stroke="${color}" stroke-width="8"
+        stroke-dasharray="${c}" stroke-dashoffset="${c*(1-pct)}" stroke-linecap="round" transform="rotate(-90 44 44)"/>
+    </svg>
+    <div class="gauge-center">${fleetIcon(({allVehicles:"car",dueVehicles:"tools",overdueAlerts:"alert",upcomingVehicles:"calendar"})[panel]||"car")}<div class="val">${value.text}</div></div></div>
+    <div class="label">${label}</div></div>
+    ${panel ? `<div class="service-inline" id="${panel}" aria-hidden="${expandedService!==panel}"><div class="service-head"><span>${label} · ${value.text}</span><span aria-hidden="true">${fleetIcon("back")}</span></div><div class="service-scroll">${items}</div></div>` : ""}
+  </div>`;
+}
+
+function vehicleRowHtml(v){
+  const thumb = v.image ? `<img src="${v.image}" alt="">` : vehicleOutline(v);
+  const isEV = v.fuelType === 'Electric (EV)';
+  const stat = isEV ? evEfficiencyStats(v.id) : mileageStats(v.id);
+  const mileageText = stat ? `${stat.last.toFixed(1)} ${isEV?'km/kWh':'km/L'}` : '—';
+  return `<div class="vehicle-card" style="cursor:pointer;" onclick="location.href='vehicles.html?id=${v.id}'">
+    <div class="vehicle-thumb">${thumb}</div>
+    <div class="main" style="flex:1;">
+      <div class="title">${esc(v.name)}</div>
+      <div class="meta">${esc(v.regNo)} · ${esc(v.type)} · <span class="mono">${(v.odometer||0).toLocaleString('en-IN')} km</span></div>
+    </div>
+    <div style="text-align:right;flex-shrink:0;">
+      <div class="dashboard-mileage" style="color:var(--amber);">${mileageText}</div>
+      <span class="chip ${v.status==='Active'?'green':v.status==='Under Service'?'orange':'neutral'}" style="margin-top:4px;">${esc(v.status)}</span>
+    </div>
+  </div>`;
+}
+
+async function renderDashboard(){
+  $('#todayDate').textContent = new Date().toLocaleDateString('en-IN',{weekday:'long', day:'numeric', month:'long'});
+  const {vehicles,trips,fuel,ev}=await syncFleet();
+  const due=[], upcoming=[];
+  for(const v of vehicles){const states=categoriesFor(v).map(c=>computeScheduleStatus(v,c));
+    if(states.some(s=>s.status==='Overdue') || (v.nextServiceOdo && v.odometer>=v.nextServiceOdo) || (v.nextServiceDate && daysBetween(todayISO(),v.nextServiceDate)<=0)) due.push(v);
+    else if(states.some(s=>s.status==='Due Soon') || (v.nextServiceOdo && v.odometer>=v.nextServiceOdo-500) || (v.nextServiceDate && daysBetween(todayISO(),v.nextServiceDate)<=30)) upcoming.push(v);
+  }
+  const dueService=due.length;
+  const list=(vs,isDue)=>vs.map(v=>{
+    const states=categoriesFor(v).map(c=>computeScheduleStatus(v,c)).filter(s=>s.status===(isDue?'Overdue':'Due Soon'));
+    const days=states.map(s=>s.remainingDays).filter(n=>n!=null && (isDue?n<=0:n>=0));
+    const kms=states.map(s=>s.remainingKm).filter(n=>n!=null && (isDue?n<=0:n>=0));
+    if(v.nextServiceDate){const n=daysBetween(todayISO(),v.nextServiceDate);if(isDue?n<=0:n>=0&&n<=30)days.push(n);}
+    if(v.nextServiceOdo){const n=v.nextServiceOdo-v.odometer;if(isDue?n<=0:n>=0&&n<=500)kms.push(n);}
+    const d=days.length?Math.min(...days):null, k=kms.length?Math.min(...kms):null;
+    const status=d!=null?(d<0?`${-d}d overdue`:d===0?'Due today':`Due in ${d}d`):k!=null?(k<0?`${-k} km overdue`:k===0?'Due now':`Due in ${k} km`):(isDue?'Due':'Upcoming');
+    return `<div class="service-item"><span class="service-reg" title="${esc(v.name)}">${esc(v.regNo||v.name)}</span><span class="chip ${isDue?'red':'orange'}">${esc(status)}</span></div>`;
+  }).join('')||'<div class="service-item">No vehicles.</div>';
+
+  const alerts = buildAlerts();
+  const redCount = alerts.filter(a=>a.level==='red').length;
+  const orangeCount = alerts.filter(a=>a.level==='orange').length;
+  $('#gaugeRow').innerHTML = [
+    renderGauge({text:String(vehicles.length), pct:1}, 'Total Vehicles', 'var(--amber)', 'allVehicles', vehicles.map(v=>`<div class="service-item"><div><span class="service-reg">${esc(v.regNo||v.name)}</span><div>${esc(v.name)}</div></div><span class="chip neutral">${esc(v.status||'Unknown')}</span></div>`).join('')||'<div class="service-item">No vehicles.</div>'),
+    renderGauge({text:String(dueService), pct: vehicles.length? dueService/vehicles.length : 0}, 'Due for Service', dueService? 'var(--red)':'var(--green)', 'dueVehicles', list(due,true)),
+    renderGauge({text:String(redCount), pct:1}, 'Overdue Alerts', redCount? 'var(--red)':'var(--green)', 'overdueAlerts', alerts.filter(a=>a.level==='red').map(a=>`<div class="service-item"><div><span class="service-reg">${esc(vehicles.find(v=>v.id===a.vehicleId)?.regNo||a.vehicle)}</span><div>${esc(a.text)}</div></div><span class="chip red">${esc(a.label)}</span></div>`).join('')||'<div class="service-item">No overdue alerts.</div>'),
+    renderGauge({text:String(upcoming.length), pct:1}, 'Upcoming', upcoming.length? 'var(--orange)':'var(--green)', 'upcomingVehicles', list(upcoming,false)),
+  ].join('');
+  for (const gauge of document.querySelectorAll('[data-service-panel]')) {
+    const toggle = () => {
+      const panel = gauge.dataset.servicePanel;
+      expandedService = expandedService === panel ? null : panel;
+      for (const item of document.querySelectorAll('[data-service-panel]')) {
+        const open = item.dataset.servicePanel === expandedService;
+        item.setAttribute('aria-expanded', String(open));
+        document.getElementById(item.dataset.servicePanel).setAttribute('aria-hidden', String(!open));
+      }
+    };
+    gauge.onclick = e => { if (e.target.closest('.service-scroll')) return; toggle(); };
+    gauge.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+  }
+
+  $('#vehiclesBox').innerHTML = vehicles.length ? vehicles.map((v,i)=>`<div style="padding:11px 0;${i<vehicles.length-1?'border-bottom:1px solid var(--border);':''}">${vehicleRowHtml(v)}</div>`).join('') : `<div class="empty" style="padding:16px;"><div class="ic">${fleetIcon('car')}</div>No vehicles yet.<br><a href="vehicles.html" style="color:var(--amber);">Add one →</a></div>`;
+
+  const alertsHtml = alerts.length ? alerts.map(a=>`
+    <div class="alert-row"><span class="alert-dot ${a.level}"></span>
+      <div><div style="font-size:13.5px;font-weight:600;">${esc(a.text)}</div><div style="font-size:12px;color:var(--text-dim);">${esc(a.label)}</div></div>
+    </div>`).join('') : `<div class="empty" style="padding:10px;"><div class="ic">✅</div>All clear — nothing due soon.</div>`;
+  $('#alertsList').innerHTML = alertsHtml;
+  $('#alertCount').textContent = alerts.length ? `${alerts.length} item${alerts.length>1?'s':''}` : '';
+
+  const monthPrefix = todayISO().slice(0,7);
+  const monthKm = trips.filter(t=>t.date && t.date.startsWith(monthPrefix)).reduce((s,t)=>s+(Number(t.distance)||0), 0);
+  const monthSpend = fuel.filter(f=>f.date && f.date.startsWith(monthPrefix)).reduce((s,f)=>s+(Number(f.cost)||0),0)
+                    + ev.filter(e=>e.date && e.date.startsWith(monthPrefix)).reduce((s,e)=>s+(Number(e.cost)||0),0);
+  $('#monthKm').textContent = monthKm.toLocaleString('en-IN') + ' km';
+  $('#monthSpend').textContent = fmtMoney(monthSpend);
+
+  const recent = trips.slice(0,5);
+  $('#recentTrips').innerHTML = recent.length ? recent.map(t=>{
+    const v = vehicles.find(vehicle => vehicle.id === t.vehicleId);
+    return `<div class="list-row"><div class="main"><div class="title">${esc(v?v.name:'—')}</div><div class="meta">${fmtDate(t.date)} · ${esc(t.purpose||'—')}</div></div><div class="amt">${t.distance} km</div></div>`;
+  }).join('') : `<div class="empty" style="padding:10px;"><div class="ic">🧭</div>No trips logged yet.</div>`;
+
+  const pending = DB.maint.all().filter(m=>m.approvalStatus==='Pending');
+  $('#pendingApprovals').innerHTML = pending.length ? pending.slice(0,5).map(m=>{
+    const v = vehicles.find(vehicle => vehicle.id === m.vehicleId);
+    return `<div class="list-row"><div class="main"><div class="title">${esc(m.category)} — ${esc(v?v.name:'—')}</div><div class="meta">${fmtDate(m.date)}</div></div><div class="amt">${fmtMoney(m.cost)}</div></div>`;
+  }).join('') : `<div class="empty" style="padding:10px;"><div class="ic">✅</div>No pending approvals.</div>`;
+}
+
+async function boot(){
+  $('#loginScreen').classList.add('hide');
+  $('#app').classList.remove('hide');
+  applyTheme(DB.settings.get().theme || 'dark');
+  wireThemeToggle();
+  markActiveNav('index.html');
+  const refresh=async()=>{try{await renderDashboard();$('#syncStatus').textContent='Updated '+new Date().toLocaleTimeString();}catch(e){$('#syncStatus').textContent='Data refresh failed. Displayed data may be outdated.';console.error(e);}};
+  $('#enableNotifications').onclick=enableFleetPush;
+  await refresh(); setInterval(refresh,60000); window.addEventListener('focus',refresh);
+}
+applyTheme(DB.settings.get().theme || 'dark');
+function setPasswordVisible(visible){
+  $('#loginPass').type = visible ? 'text' : 'password';
+  $('#passwordToggle').setAttribute('aria-pressed', String(visible));
+  $('#passwordToggle').setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+  $('#passwordSlash').setAttribute('visibility', visible ? 'visible' : 'hidden');
+}
+$('#passwordToggle').addEventListener('click', () => setPasswordVisible($('#loginPass').type === 'password'));
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = $('#loginSubmit'), error = $('#loginError');
+  if(button.disabled) return;
+  error.style.display = 'none';
+  button.disabled = true;
+  button.textContent = 'Signing in…';
+  setPasswordVisible(false);
+  try {
+    const response = await fetch(`${(location.hostname === "localhost" || location.hostname === "127.0.0.1" || /^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname)) ? (location.protocol === "https:" ? location.origin : "http://" + location.hostname + ":5000") : "https://fleet-manager-o3ma.onrender.com"}/api/login`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({password: $('#loginPass').value})
+    });
+    const result = await response.json();
+    if(response.ok && result.success){
+      $('#loginPass').value = '';
+      sessionStorage.setItem('loggedIn','true');
+      if(result.notificationToken) sessionStorage.setItem('fleetPushToken',result.notificationToken);
+      boot();
+    } else {
+      error.textContent = response.status === 401 ? 'Incorrect password. Please try again.' : 'Unable to sign in. Please try again later.';
+      error.style.display = 'block';
+    }
+  } catch(err){
+    error.textContent = 'Unable to connect. Check your connection and try again.';
+    error.style.display = 'block';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Sign in →';
+  }
+});
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+if (sessionStorage.getItem("loggedIn")) {
+    boot();
+}
+</script>
+</body>
+</html>
