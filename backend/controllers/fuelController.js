@@ -46,7 +46,12 @@ const getFuelHistory = async (req, res) => {
 
     res.json({
       success: true,
-      data: data.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')) || (b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0)),
+      data: data.sort((a,b)=>
+        String(b.date || '').localeCompare(String(a.date || ''))
+        || (b.createdAt?.toMillis?.() || 0)
+           - (a.createdAt?.toMillis?.() || 0)
+        || Number(b.endOdo || 0) - Number(a.endOdo || 0)
+      ),
     });
   } catch (error) {
     res.status(500).json({
@@ -92,7 +97,12 @@ const getAllFuel = async (req, res) => {
 
     res.json({
       success: true,
-      data: data.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')) || (b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0)),
+      data: data.sort((a,b)=>
+        String(b.date || '').localeCompare(String(a.date || ''))
+        || (b.createdAt?.toMillis?.() || 0)
+           - (a.createdAt?.toMillis?.() || 0)
+        || Number(b.endOdo || 0) - Number(a.endOdo || 0)
+      ),
     });
 
   } catch (error) {

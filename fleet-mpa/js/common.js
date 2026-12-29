@@ -8,7 +8,7 @@
 const $ = (sel, root=document) => root.querySelector(sel);
 const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
-const todayISO = () => new Date().toLocaleDateString('sv-SE');
+const todayISO = () => new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kolkata'});
 const fmtDate = (iso) => { if(!iso) return '—'; const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); };
 const fmtMoney = (n) => '₹' + (Number(n)||0).toLocaleString('en-IN', {maximumFractionDigits:0});
 const daysBetween = (isoA, isoB) => Math.round((new Date(isoB) - new Date(isoA)) / 86400000);
@@ -75,12 +75,41 @@ const DEFAULT_INTERVALS = {
 function addDays(iso, days){ const d = new Date(iso+'T00:00:00'); d.setDate(d.getDate()+days); return d.toLocaleDateString('sv-SE'); }
 
 /** Compute due status for one vehicle + maintenance category, using vehicle.schedule[category] with defaults as fallback. */
+
+function normalizeServiceCategory(value){
+    const key = String(value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const aliases = {
+        wheelalignment: 'wheelalignment',
+        wheelalignments: 'wheelalignment',
+        wheelbalancing: 'wheelbalancing',
+        tyrerotation: 'tyrerotation',
+        tirerotation: 'tyrerotation',
+        generalservice: 'generalservice',
+        generalservicing: 'generalservice',
+        brakefluid: 'brakeoil',
+        brakeoil: 'brakeoil'
+    };
+
+    return aliases[key] || key;
+}
+
+function validServiceOdo(value){
+    return value !== null &&
+        value !== undefined &&
+        value !== '' &&
+        Number.isFinite(Number(value)) &&
+        Number(value) >= 0;
+}
+
 const schedules = [];
 function computeScheduleStatus(vehicle, category) {
 
   const record = schedules.find(s =>
     s.vehicleId === vehicle.id &&
-    s.category === category
+    normalizeServiceCategory(s.category) === normalizeServiceCategory(category)
   );
 
   const def = DEFAULT_INTERVALS[category] || { km: 0, days: 0 };
@@ -89,10 +118,12 @@ function computeScheduleStatus(vehicle, category) {
   const intervalDays = Number(record?.intervalDays ?? def.days ?? 0);
 
   const lastDate = record?.lastDate || null;
-  const lastOdo = Number(record?.lastOdo || 0);
+  const lastOdo = validServiceOdo(record?.lastOdo)
+      ? Number(record.lastOdo)
+      : null;
 
   const nextDueKm =
-    record?.lastOdo != null && intervalKm ? lastOdo + intervalKm : null;
+    lastOdo != null && intervalKm > 0 ? lastOdo + intervalKm : null;
 
   const nextDueDate =
     lastDate && intervalDays
@@ -147,8 +178,8 @@ function recordServiceCompletion(vehicle, category, date, odo){
   vehicle.schedule = vehicle.schedule || {};
   const prev = vehicle.schedule[category] || {};
   const def = DEFAULT_INTERVALS[category] || {km:0, days:0};
-  const intervalKm = prev.intervalKm || def.km || 0;
-  const intervalDays = prev.intervalDays || def.days || 0;
+  const intervalKm = prev.intervalKm ?? def.km ?? 0;
+  const intervalDays = prev.intervalDays ?? def.days ?? 0;
   vehicle.schedule[category] = {
     lastDate: date, lastOdo: odo, intervalKm, intervalDays,
     nextDueKm: intervalKm ? odo + intervalKm : null,
@@ -228,7 +259,11 @@ function buildAlerts(){
    that entry's starting & ending odometer + fuel/units used), so stats
    are just simple aggregates over the vehicle's entries. */
 function entryTime(e){ const t=e.createdAt; return typeof t==='object' && t ? Number(t._seconds ?? t.seconds ?? 0)*1000 : Date.parse(t)||0; }
-function newestFirst(a,b){ return String(b.date||'').localeCompare(String(a.date||'')) || entryTime(b)-entryTime(a); }
+function newestFirst(a,b){
+    return String(b.date || '').localeCompare(String(a.date || ''))
+        || entryTime(b) - entryTime(a)
+        || Number(b.endOdo || 0) - Number(a.endOdo || 0);
+}
 function efficiencyStats(entries, quantity){
   const runs=entries.slice().sort(newestFirst).map(e=>({km:Number(e.endOdo)-Number(e.startOdo), q:Number(e[quantity])})).filter(e=>e.km>0 && e.q>0 && Number.isFinite(e.km/e.q));
   if(!runs.length)return null;

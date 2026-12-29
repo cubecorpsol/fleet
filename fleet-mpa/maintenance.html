@@ -486,9 +486,9 @@ console.log("Record Found:", record);
 
         sch = {
             lastDate: record.lastDate || "",
-            lastOdo: record.lastOdo || "",
-            intervalKm: record.intervalKm || "",
-            intervalDays: record.intervalDays || ""
+            lastOdo: record.lastOdo ?? "",
+            intervalKm: record.intervalKm ?? "",
+            intervalDays: record.intervalDays ?? ""
         };
 
     }
@@ -516,7 +516,7 @@ console.log("Record Found:", record);
                 <input
                     type="number"
                     id="sLastOdo"
-                    value="${sch.lastOdo || ""}">
+                    value="${sch.lastOdo ?? ""}">
             </div>
 
             <div class="field">
@@ -524,7 +524,7 @@ console.log("Record Found:", record);
                 <input
                     type="number"
                     id="sIntKm"
-                    value="${sch.intervalKm || def.km}">
+                    value="${sch.intervalKm ?? def.km}">
             </div>
 
             <div class="field">
@@ -532,7 +532,7 @@ console.log("Record Found:", record);
                 <input
                     type="number"
                     id="sIntDays"
-                    value="${sch.intervalDays || def.days}">
+                    value="${sch.intervalDays ?? def.days}">
             </div>
 
         </div>
@@ -556,7 +556,9 @@ console.log("Interval Days =", document.getElementById("sIntDays").value);
 
         lastDate: $("#sLastDate", body).value,
 
-        lastOdo: Number($("#sLastOdo", body).value) || 0,
+        lastOdo: $("#sLastOdo", body).value === ""
+            ? null
+            : Number($("#sLastOdo", body).value),
 
         intervalKm: Number($("#sIntKm", body).value) || 0,
 
@@ -718,6 +720,65 @@ const REPORTS = [
 
   }
 },
+
+  { id:'wheelalignment', label:'Wheel Alignment', gen: () => {
+      const rows = vehicles.map(v => {
+          const st = computeScheduleStatus(v, 'Wheel Alignment');
+          return [
+              v.name,
+              v.regNo,
+              st.lastDate ? fmtDate(st.lastDate) : '—',
+              st.lastOdo ?? '—',
+              st.nextDueKm ?? '—',
+              st.nextDueDate ? fmtDate(st.nextDueDate) : '—',
+              st.remainingKm ?? '—',
+              st.status
+          ];
+      });
+
+      return {
+          columns:[
+              'Vehicle','Reg No','Last Alignment',
+              'Last KM','Next Due KM','Next Due Date',
+              'KM Remaining','Status'
+          ],
+          rows
+      };
+  } },
+
+  { id:'allservices', label:'All Service Schedules', gen: () => {
+      const rows = [];
+
+      vehicles.forEach(v => {
+          categoriesFor(v).forEach(cat => {
+              const st = computeScheduleStatus(v, cat);
+
+              rows.push([
+                  v.name,
+                  cat,
+                  Number(v.odometer || 0),
+                  st.lastDate ? fmtDate(st.lastDate) : '—',
+                  st.lastOdo ?? '—',
+                  st.nextDueKm ?? '—',
+                  st.nextDueDate ? fmtDate(st.nextDueDate) : '—',
+                  st.remainingKm ?? '—',
+                  st.remainingDays ?? '—',
+                  st.status
+              ]);
+          });
+      });
+
+      return {
+          columns:[
+              'Vehicle','Category','Current KM',
+              'Last Service','Last KM','Next Due KM',
+              'Next Due Date','KM Remaining',
+              'Days Remaining','Status'
+          ],
+          rows
+      };
+  } },
+
   { id:'upcoming', label:'Upcoming Service', gen: () => {
     const rows = [];
     vehicles.forEach(v => categoriesFor(v).forEach(cat=>{ const st=computeScheduleStatus(v,cat);
@@ -726,7 +787,14 @@ const REPORTS = [
   { id:'overdue', label:'Overdue Service', gen: () => {
     const rows = [];
     vehicles.forEach(v => categoriesFor(v).forEach(cat=>{ const st=computeScheduleStatus(v,cat);
-      if(st.status==='Overdue') rows.push([v.name, cat, st.nextDueDate?fmtDate(st.nextDueDate):'—', st.nextDueKm||'—', st.remainingKm ?? '—', st.remainingDays ?? '—']); }));
+      if(st.status==='Overdue') rows.push([
+        v.name,
+        cat,
+        st.nextDueDate ? fmtDate(st.nextDueDate) : '—',
+        st.nextDueKm ?? '—',
+        st.remainingKm == null ? '—' : Math.max(0,-st.remainingKm),
+        st.remainingDays == null ? '—' : Math.max(0,-st.remainingDays)
+    ]); }));
     return { columns:['Vehicle','Category','Was Due Date','Was Due KM','KM Overdue','Days Overdue'], rows }; } },
   { id:'oil', label:'Engine Oil History', gen: () => {
     const rows = maintData.filter(m=>m.category==='Engine Oil').map(m=>{ const v=vehicles.find(v => v.id === m.vehicleId); return [fmtDate(m.date), v?v.name:'—', m.odometer, m.vendor||'—', fmtMoney(m.cost)]; });
@@ -788,7 +856,39 @@ if (!scheduleRes.success) {
     return;
 }
 
-reportSchedules = scheduleRes.data;
+reportSchedules = scheduleRes.data || [];
+
+    // Synchronize the actual schedule calculation engine.
+    schedules.splice(
+        0,
+        schedules.length,
+        ...reportSchedules
+    );
+
+    // Refresh current vehicle odometers.
+    for (const v of vehicles) {
+        const fuelOdos = (fuelData || [])
+            .filter(e => e.vehicleId === v.id)
+            .map(e => Number(e.endOdo) || 0);
+
+        const maintenanceOdos = (maintData || [])
+            .filter(e =>
+                e.vehicleId === v.id &&
+                !['Rejected','Pending'].includes(e.approvalStatus)
+            )
+            .map(e =>
+                Number(e.endOdometer ?? e.odometer) || 0
+            );
+
+        v.odometer = Math.max(
+            Number(v.odometer) || 0,
+            ...fuelOdos,
+            ...maintenanceOdos
+        );
+    }
+
+    maintData = (maintData || []).slice().sort(newestFirst);
+
 if (!vehicleRes.success) {
     toast("Failed to load vehicles");
     return;

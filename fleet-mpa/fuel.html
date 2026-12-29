@@ -130,11 +130,22 @@ const v = res.data;
 }
 
 function lastKnownOdo(v){
-  // Prefer the most recent fuel/EV entry's ending odometer, else the vehicle's stored odometer.
-  const fuel = DB.fuel.byVehicle(v.id), ev = DB.ev.byVehicle(v.id);
-  const lastFuel = fuel.length ? fuel[fuel.length-1].endOdo : 0;
-  const lastEv = ev.length ? ev[ev.length-1].endOdo : 0;
-  return Math.max(v.odometer||0, lastFuel, lastEv);
+    const isEV = v.fuelType === 'Electric (EV)';
+
+    const entries = (
+        isEV
+            ? DB.ev.byVehicle(v.id)
+            : DB.fuel.byVehicle(v.id)
+    ).filter(e =>
+        e.endOdo != null &&
+        e.endOdo !== '' &&
+        Number.isFinite(Number(e.endOdo)) &&
+        Number(e.endOdo) >= 0
+    ).sort(newestFirst);
+
+    return entries.length
+        ? Number(entries[0].endOdo)
+        : Number(v.odometer || 0);
 }
 
 async function renderFuelForm(v){
@@ -170,19 +181,8 @@ async function renderFuelForm(v){
       <button class="btn mt8" id="saveFuelBtn">Save Fuel Entry</button>
     </div>
   `;
-  const history = await getFuelHistory(v.id);
-  console.log(history.data);
-if (history.success && history.data.length) {
+  $('#fuStart').value = lastKnownOdo(v);
 
-    const lastEntry = history.data[0];
-
-    $('#fuStart').value = lastEntry.endOdo;
-
-} else {
-
-    $('#fuStart').value = v.odometer || "";
-
-}
   function recalc(changed = "") {
 
     const s = Number($("#fuStart").value) || 0;

@@ -23,11 +23,40 @@ function addDays(iso, days){ const d = new Date(iso+'T00:00:00'); d.setDate(d.ge
 
 /** Compute due status for one vehicle + maintenance category, using vehicle.schedule[category] with defaults as fallback. */
 
+
+function normalizeServiceCategory(value){
+    const key = String(value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const aliases = {
+        wheelalignment: 'wheelalignment',
+        wheelalignments: 'wheelalignment',
+        wheelbalancing: 'wheelbalancing',
+        tyrerotation: 'tyrerotation',
+        tirerotation: 'tyrerotation',
+        generalservice: 'generalservice',
+        generalservicing: 'generalservice',
+        brakefluid: 'brakeoil',
+        brakeoil: 'brakeoil'
+    };
+
+    return aliases[key] || key;
+}
+
+function validServiceOdo(value){
+    return value !== null &&
+        value !== undefined &&
+        value !== '' &&
+        Number.isFinite(Number(value)) &&
+        Number(value) >= 0;
+}
+
 function computeScheduleStatus(vehicle, category, schedules) {
 
   const record = schedules.find(s =>
     s.vehicleId === vehicle.id &&
-    s.category === category
+    normalizeServiceCategory(s.category) === normalizeServiceCategory(category)
   );
 
   const def = DEFAULT_INTERVALS[category] || { km: 0, days: 0 };
@@ -36,10 +65,12 @@ function computeScheduleStatus(vehicle, category, schedules) {
   const intervalDays = Number(record?.intervalDays ?? def.days ?? 0);
 
   const lastDate = record?.lastDate || null;
-  const lastOdo = Number(record?.lastOdo || 0);
+  const lastOdo = validServiceOdo(record?.lastOdo)
+      ? Number(record.lastOdo)
+      : null;
 
   const nextDueKm =
-    record?.lastOdo != null && intervalKm ? lastOdo + intervalKm : null;
+    lastOdo != null && intervalKm > 0 ? lastOdo + intervalKm : null;
 
   const nextDueDate =
     lastDate && intervalDays
