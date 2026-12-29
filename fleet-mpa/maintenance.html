@@ -1138,11 +1138,14 @@ const {
 </div>
 
 ` : ''}
+${currentReport.id === "totalcost" ? `
+<!-- FLEET_EXPENSE_FILTER_FIX -->
 <div class="report-type-buttons">
     <button class="btn secondary sm reportTypeBtn active" data-type="both">Both</button>
     <button class="btn secondary sm reportTypeBtn" data-type="fuel">Fuel Expenses</button>
     <button class="btn secondary sm reportTypeBtn" data-type="maintenance">Maintenance Expenses</button>
 </div>
+` : ""}
     ${table}
     ${currentReport.id === "totalcost" ? `
 <div class="card mt16">
