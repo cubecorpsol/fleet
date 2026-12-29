@@ -806,7 +806,7 @@ const REPORTS = [
     const rows = maintData.filter(m=>m.category==='Battery').map(m=>{ const v=vehicles.find(v => v.id === m.vehicleId); return [fmtDate(m.date), v?v.name:'—', m.odometer, m.vendor||'—', fmtMoney(m.cost)]; });
     return { columns:['Date','Vehicle','Odometer','Vendor','Cost'], rows }; } },
   { id:'insurance', label:'Insurance Renewal', gen: () => {
-    const rows = vehicles.map(v=>{ const s=reminderStatus(v.insurance?.expiryDate, v.insurance?.reminderDays||30);
+    const rows = vehicles.map(v=>{ const s=reminderStatus(v.insurance?.expiryDate, v.insurance?.reminderDays ?? 30);
       return [v.name, v.insurance?.company||'—', v.insurance?.policyNo||'—', v.insurance?.expiryDate?fmtDate(v.insurance.expiryDate):'—', s.label]; });
     return { columns:['Vehicle','Company','Policy No','Expiry','Status'], rows }; } },
   { id:'puc', label:'PUC (Smoke Test)', gen: () => {
@@ -814,7 +814,7 @@ const REPORTS = [
       return [v.name, v.puc?.issueDate?fmtDate(v.puc.issueDate):'—', v.puc?.expiryDate?fmtDate(v.puc.expiryDate):'—', s.label]; });
     return { columns:['Vehicle','Issue Date','Expiry','Status'], rows }; } },
   { id:'fc', label:'FC Renewal', gen: () => {
-    const rows = vehicles.map(v=>{ const s=reminderStatus(v.fc?.expiryDate, v.fc?.reminderDays||30);
+    const rows = vehicles.map(v=>{ const s=reminderStatus(v.fc?.expiryDate, v.fc?.reminderDays ?? 30);
       return [v.name, v.fc?.issueDate?fmtDate(v.fc.issueDate):'—', v.fc?.expiryDate?fmtDate(v.fc.expiryDate):'—', s.label]; });
     return { columns:['Vehicle','Issue Date','Expiry','Status'], rows }; } },
   { id:'expense', label:'Expense Report (All)', gen: () => {
@@ -843,6 +843,72 @@ maintData = maintenanceRes.data;
 const vehicleRes = await getVehicles();
 
 vehicles = vehicleRes.vehicles || [];
+
+// FLEET_REPORT_DOCUMENT_SYNC
+
+const documentResults = await Promise.allSettled(
+    vehicles.map(async v => {
+        const response = await getDocument(
+            encodeURIComponent(v.id)
+        );
+
+        if (!response.success) {
+            throw new Error(
+                "Document request failed: " + v.name
+            );
+        }
+
+        const doc = response.data;
+
+        if (doc) {
+            for (const key of [
+                "insurance",
+                "puc",
+                "fc",
+                "documents"
+            ]) {
+                if (
+                    Object.prototype.hasOwnProperty.call(doc, key)
+                ) {
+                    v[key] = doc[key] ?? {};
+                }
+            }
+        }
+
+        return {
+            vehicle: v.name,
+            insurance: v.insurance?.expiryDate || "Not set",
+            puc: v.puc?.expiryDate || "Not set",
+            fc: v.fc?.expiryDate || "Not set"
+        };
+    })
+);
+
+console.table(
+    documentResults
+        .filter(r => r.status === "fulfilled")
+        .map(r => r.value)
+);
+
+const failedDocuments = documentResults.filter(
+    r => r.status === "rejected"
+);
+
+if (failedDocuments.length) {
+    console.error(
+        "Document synchronization failed:",
+        failedDocuments
+    );
+
+    toast(
+        "Unable to refresh documents for " +
+        failedDocuments.length + " vehicle(s)"
+    );
+}
+
+// END_FLEET_REPORT_DOCUMENT_SYNC
+
+
 const scheduleRes = await getSchedule();
 const fuelRes = await getAllFuel();
 

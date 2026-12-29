@@ -1,4 +1,5 @@
 const db = require("../config/firebase");
+const { latestDocument } = require("./documentResolver");
 
 // Save Document
 const saveDocument = async (req, res) => {
@@ -37,7 +38,7 @@ const getDocumentByVehicle = async (req, res) => {
     const snapshot = await db
       .collection("documents")
       .where("vehicleId", "==", vehicleId)
-      .limit(1)
+
       .get();
 
     if (snapshot.empty) {
@@ -47,14 +48,16 @@ const getDocumentByVehicle = async (req, res) => {
       });
     }
 
-    const doc = snapshot.docs[0];
+    const record = latestDocument(
+        snapshot.docs.map(doc => ({
+            ...doc.data(),
+            id: doc.id
+        }))
+    );
 
     res.json({
       success: true,
-      data: {
-        id: doc.id,
-        ...doc.data()
-      }
+      data: record
     });
 
   } catch (err) {

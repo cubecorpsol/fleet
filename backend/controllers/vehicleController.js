@@ -1,5 +1,10 @@
 const db = require("../config/firebase");
 
+const {
+    getDocumentMap,
+    mergeVehicleDocuments
+} = require("./documentResolver");
+
 // Add Vehicle
 const addVehicle = async (req, res) => {
   try {
@@ -31,15 +36,25 @@ res.status(201).json({
 // Get All Vehicles
 const getVehicles = async (req, res) => {
   try {
-    const snapshot = await db.collection("vehicles").get();
+    const [snapshot, documentMap] = await Promise.all([
+        db.collection("vehicles").get(),
+        getDocumentMap()
+    ]);
 
     const vehicles = [];
 
     snapshot.forEach(doc => {
-      vehicles.push({
-        id: doc.id,
-        ...doc.data()
-      });
+      const vehicle = {
+        ...doc.data(),
+        id: doc.id
+      };
+
+      vehicles.push(
+        mergeVehicleDocuments(
+            vehicle,
+            documentMap.get(String(doc.id))
+        )
+      );
     });
 
     res.json({

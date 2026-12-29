@@ -140,11 +140,11 @@ function buildAlerts(vehicles, entries, schedules){
   const alerts = [];
   vehicles.forEach(v => {
     const push = (level,label,text) => alerts.push({level, label, text, vehicle:v.name, vehicleId:v.id});
-    if(v.insurance?.expiryDate){ const s=reminderStatus(v.insurance.expiryDate, v.insurance.reminderDays||30);
+    if(v.insurance?.expiryDate){ const s=reminderStatus(v.insurance.expiryDate, v.insurance.reminderDays ?? 30);
       if(s.level!=='green') push(s.level, s.label, `${v.name} — Insurance`); }
     if(v.fuelType!=='Electric (EV)' && v.puc?.expiryDate){ const s=reminderStatus(v.puc.expiryDate, 15);
       if(s.level!=='green') push(s.level, s.label, `${v.name} — PUC Certificate`); }
-    if(v.fc?.expiryDate){ const s=reminderStatus(v.fc.expiryDate, v.fc?.reminderDays||30);
+    if(v.fc?.expiryDate){ const s=reminderStatus(v.fc.expiryDate, v.fc?.reminderDays ?? 30);
       if(s.level!=='green') push(s.level, s.label, `${v.name} — Fitness Certificate`); }
     if(v.fuelType==='Electric (EV)'){
       const latest=entries.filter(e=>e.vehicleId===v.id && e.units!=null).slice().sort(newestFirst)[0];
