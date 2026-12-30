@@ -459,6 +459,133 @@ function schedBodyId(cat) {
     return "body-" + btoa(encodeURIComponent(cat)).replace(/=/g, "");
 }
 
+
+// FLEET_SCHEDULE_HISTORY_UI_V1
+
+async function loadScheduleHistory(body, vid, cat, current) {
+
+    const target = body.querySelector(".schedule-history-list");
+
+    if (!target) return;
+
+    const value = v =>
+        v === null || v === undefined || v === ""
+            ? "—"
+            : esc(String(v));
+
+    const dateValue = v => v
+        ? esc(fmtDate(v))
+        : "—";
+
+    function valuesGrid(data = {}) {
+        return `
+            <div class="schedule-history-grid">
+                <div>
+                    <small>Service Date</small>
+                    <strong>${dateValue(data.lastDate)}</strong>
+                </div>
+                <div>
+                    <small>Service KM</small>
+                    <strong>${value(data.lastOdo)} km</strong>
+                </div>
+                <div>
+                    <small>Interval KM</small>
+                    <strong>${value(data.intervalKm)} km</strong>
+                </div>
+                <div>
+                    <small>Interval Days</small>
+                    <strong>${value(data.intervalDays)} days</strong>
+                </div>
+            </div>
+        `;
+    }
+
+    try {
+        const response = await getScheduleHistory(vid, cat);
+
+        if (!response.success) {
+            throw new Error("Unable to retrieve history");
+        }
+
+        if (!target.isConnected) return;
+
+        const records = response.data || [];
+
+        const currentExists = current &&
+            Object.keys(current).length > 0;
+
+        const currentCard = currentExists ? `
+            <div class="schedule-history-current">
+                <div class="schedule-history-item-head">
+                    <strong>Current Schedule</strong>
+                    <span class="schedule-history-current-tag">
+                        Current
+                    </span>
+                </div>
+                ${valuesGrid(current)}
+            </div>
+        ` : "";
+
+        const entries = records.map((record, index) => {
+
+            const updated = new Date(record.updatedAt);
+
+            const updatedText = Number.isNaN(updated.getTime())
+                ? "Update date unavailable"
+                : updated.toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                    dateStyle: "medium",
+                    timeStyle: "short"
+                });
+
+            return `
+                <div class="schedule-history-item">
+                    <div class="schedule-history-item-head">
+                        <strong>${esc(record.action || "Updated")}</strong>
+                        <small>${esc(updatedText)}</small>
+                    </div>
+
+                    ${valuesGrid(record.newValues || {})}
+
+                    ${record.previousValues ? `
+                        <details class="schedule-history-previous">
+                            <summary>View previous values</summary>
+                            ${valuesGrid(record.previousValues)}
+                        </details>
+                    ` : ""}
+                </div>
+            `;
+        }).join("");
+
+        target.innerHTML = `
+            ${currentCard}
+            ${records.length ? `
+                <div class="schedule-history-count">
+                    ${records.length} recorded update(s)
+                </div>
+                ${entries}
+            ` : `
+                <div class="schedule-history-empty">
+                    No recorded updates yet.
+                    Future schedule changes will appear here.
+                </div>
+            `}
+        `;
+
+    } catch (error) {
+        console.error("Schedule history:", error);
+
+        if (target.isConnected) {
+            target.innerHTML = `
+                <div class="schedule-history-empty">
+                    Unable to load update history.
+                    Please try again.
+                </div>
+            `;
+        }
+    }
+}
+
 async function toggleSchedRow(vehicles, vid, cat) {
 
     const body = document.getElementById(schedBodyId(cat));
@@ -542,9 +669,26 @@ console.log("Record Found:", record);
         <button class="btn secondary sm" id="sSaveBtn">
             Save Schedule
         </button>
+
+        <section class="schedule-history">
+            <div class="schedule-history-heading">
+                Update History
+            </div>
+            <div class="schedule-history-list">
+                Loading history...
+            </div>
+        </section>
+
     `;
 
+    
+    if (!body.isConnected ||
+        $("#schVehicle")?.value !== vid) return;
+
     body.classList.add("open");
+
+    loadScheduleHistory(body, vid, cat, sch);
+
     console.log("Last Date =", document.getElementById("sLastDate").value);
 console.log("Last Odo =", document.getElementById("sLastOdo").value);
 console.log("Interval KM =", document.getElementById("sIntKm").value);
@@ -572,9 +716,22 @@ console.log("Interval Days =", document.getElementById("sIntDays").value);
 
     if (res.success) {
 
-        toast("Schedule Saved");
+        toast(res.changed === false
+            ? "No changes detected"
+            : "Schedule Saved");
 
-        renderScheduleTab();
+        await renderScheduleTab();
+
+        const selector = $("#schVehicle");
+
+        if (selector &&
+            Array.from(selector.options).some(o => o.value === vid)) {
+
+            selector.value = vid;
+            selector.dispatchEvent(new Event("change"));
+
+            await toggleSchedRow(vehicles, vid, cat);
+        }
 
     } else {
 

@@ -798,3 +798,113 @@ button, input, select, textarea{ font-family:inherit; }
 }
 
 /* END_FLEET_REPORT_RESPONSIVE_V1 */
+
+
+/* FLEET_SCHEDULE_HISTORY_V1 */
+
+.schedule-history {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    min-width: 0;
+}
+
+.schedule-history-heading {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: var(--text);
+}
+
+.schedule-history-list {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+
+.schedule-history-current,
+.schedule-history-item {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: 10px;
+    padding: 12px;
+    min-width: 0;
+}
+
+.schedule-history-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.schedule-history-item-head strong {
+    font-size: 12px;
+}
+
+.schedule-history-item-head small {
+    font-size: 10px;
+    color: var(--text-dim);
+}
+
+.schedule-history-current-tag {
+    color: #22c55e;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.schedule-history-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.schedule-history-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.schedule-history-grid small {
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+.schedule-history-grid strong {
+    font-size: 13px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.schedule-history-previous {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.schedule-history-previous summary {
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.schedule-history-previous[open] summary {
+    margin-bottom: 12px;
+}
+
+.schedule-history-empty {
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-dim);
+}
+
+.schedule-history-count {
+    font-size: 11px;
+    color: var(--text-dim);
+    padding: 4px 0;
+}
+

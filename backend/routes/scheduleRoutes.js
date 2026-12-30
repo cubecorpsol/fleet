@@ -1,16 +1,16 @@
+
 const express = require("express");
 
 const router = express.Router();
 
 const {
-  addSchedule,
-  getSchedule
+    addSchedule,
+    getSchedule,
+    getScheduleHistory
 } = require("../controllers/scheduleController");
 
-// Save Schedule
 router.post("/", addSchedule);
-
-// Get All Schedule
+router.get("/history", getScheduleHistory);
 router.get("/", getSchedule);
 
 module.exports = router;
