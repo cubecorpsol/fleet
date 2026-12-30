@@ -107,6 +107,124 @@
 }
 </style>
 
+
+<style id="fleet-category-alerts-style">
+
+#gaugeRow .alert-category {
+    margin: 5px 0;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+
+#gaugeRow .alert-category summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 7px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    text-align: left;
+}
+
+#gaugeRow .alert-category summary::-webkit-details-marker {
+    display: none;
+}
+
+#gaugeRow .category-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#gaugeRow .category-count {
+    min-width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    background: var(--surface-3);
+    font-size: 10px;
+    flex-shrink: 0;
+}
+
+#gaugeRow .category-arrow {
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--text-dim);
+    border-bottom: 1.5px solid var(--text-dim);
+    transform: rotate(45deg);
+    transition: transform 180ms ease;
+    margin-right: 3px;
+}
+
+#gaugeRow details[open] .category-arrow {
+    transform: rotate(225deg);
+}
+
+#gaugeRow .category-content {
+    padding: 0 5px 5px;
+}
+
+#gaugeRow .category-content .service-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 7px;
+    gap: 5px;
+    margin: 4px 0;
+}
+
+#gaugeRow .category-vehicle-name {
+    font-size: 11px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+#gaugeRow .category-meta {
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--text-dim);
+}
+
+#gaugeRow .category-empty {
+    padding: 7px;
+    font-size: 10px;
+    color: var(--text-dim);
+}
+
+#gaugeRow .category-count.red {
+    color: var(--red);
+}
+
+#gaugeRow .category-count.orange {
+    color: var(--amber);
+}
+
+#gaugeRow .category-warning {
+    padding: 6px;
+    font-size: 10px;
+    color: var(--amber);
+}
+
+#gaugeRow .service-scroll {
+    scrollbar-width: thin;
+}
+
+@media(prefers-reduced-motion:reduce) {
+    #gaugeRow .category-arrow {
+        transition: none;
+    }
+}
+
+</style>
+
 </head>
 <body>
 
@@ -231,7 +349,7 @@ function renderGauge(value, label, color, panel, items=""){
       <circle cx="44" cy="44" r="${r}" fill="none" stroke="${color}" stroke-width="8"
         stroke-dasharray="${c}" stroke-dashoffset="${c*(1-pct)}" stroke-linecap="round" transform="rotate(-90 44 44)"/>
     </svg>
-    <div class="gauge-center">${fleetIcon(({allVehicles:"car",dueVehicles:"tools",overdueAlerts:"alert",upcomingVehicles:"calendar"})[panel]||"car")}<div class="val">${value.text}</div></div></div>
+    <div class="gauge-center">${fleetIcon(({allVehicles:"car",dueVehicles:"tools",overdueAlerts:"document",upcomingVehicles:"calendar"})[panel]||"car")}<div class="val">${value.text}</div></div></div>
     <div class="label">${label}</div></div>
     ${panel ? `<div class="service-inline" id="${panel}" aria-hidden="${expandedService!==panel}"><div class="service-head"><span>${label} · ${value.text}</span><span aria-hidden="true">${fleetIcon("back")}</span></div><div class="service-scroll">${items}</div></div>` : ""}
   </div>`;
@@ -255,9 +373,308 @@ function vehicleRowHtml(v){
   </div>`;
 }
 
+
+// FLEET_CATEGORY_ALERTS_V1
+
+const dashboardOpenCategories = new Set();
+
+async function syncDashboardDocuments(vehicles) {
+    const results = await Promise.allSettled(
+        vehicles.map(async v => {
+            const response = await fetch(
+                `${FLEET_BASE}/documents/${encodeURIComponent(v.id)}`,
+                {cache: "no-store"}
+            );
+
+            if (!response.ok) {
+                throw new Error("Document HTTP " + response.status);
+            }
+
+            const body = await response.json();
+
+            if (!body.success) {
+                throw new Error("Document request failed");
+            }
+
+            const doc = body.data;
+
+            if (doc) {
+                for (const key of ["insurance", "puc", "fc"]) {
+                    if (Object.prototype.hasOwnProperty.call(doc, key)) {
+                        v[key] = doc[key] ?? {};
+                    }
+                }
+            }
+        })
+    );
+
+    DB.vehicles.save(vehicles);
+
+    return new Set(
+        results.flatMap((r, i) =>
+            r.status === "rejected" ? [vehicles[i].id] : []
+        )
+    );
+}
+
+function dashboardCategoryRow(v, label, level, meta = "") {
+    return `
+        <div class="service-item"
+             role="link"
+             tabindex="0"
+             data-vehicle-id="${esc(String(v.id))}">
+
+            <div class="category-vehicle-name">
+                ${esc(v.name)}
+            </div>
+
+            <div class="category-meta">
+                ${esc(v.regNo || "")}
+            </div>
+
+            ${meta ? `
+                <div class="category-meta">
+                    ${esc(meta)}
+                </div>
+            ` : ""}
+
+            <span class="chip ${level}">
+                ${esc(label)}
+            </span>
+
+        </div>
+    `;
+}
+
+function dashboardCategoryHtml(group, panel) {
+    const key = panel + ":" + group.name;
+
+    const level = group.items.some(i => i.level === "red")
+        ? "red"
+        : group.items.some(i => i.level === "orange")
+            ? "orange"
+            : "neutral";
+
+    return `
+        <details class="alert-category"
+                 data-category-key="${esc(key)}"
+                 ${dashboardOpenCategories.has(key) ? "open" : ""}>
+
+            <summary>
+                <span class="category-name">
+                    ${esc(group.name)}
+                </span>
+
+                <span class="category-count ${level}">
+                    ${group.items.length}
+                </span>
+
+                <span class="category-arrow"></span>
+            </summary>
+
+            <div class="category-content">
+                ${group.items.map(i =>
+                    dashboardCategoryRow(
+                        i.vehicle,
+                        i.label,
+                        i.level,
+                        i.meta
+                    )
+                ).join("") ||
+                '<div class="category-empty">No pending alerts</div>'}
+            </div>
+
+        </details>
+    `;
+}
+
+function dashboardDocumentGroups(vehicles, failedIds) {
+    const definitions = [
+        ["insurance", "Insurance", 30],
+        ["puc", "PUC / Smoke Test", 15],
+        ["fc", "Fitness Certificate", 30]
+    ];
+
+    return definitions.map(([key, name, defaultDays]) => {
+        const items = [];
+
+        for (const v of vehicles) {
+            if (failedIds.has(v.id)) continue;
+
+            if (
+                key === "puc" &&
+                v.fuelType === "Electric (EV)"
+            ) continue;
+
+            const doc = v[key] || {};
+
+            if (!doc.expiryDate) continue;
+
+            const configured = Number(
+                doc.reminderDays ?? defaultDays
+            );
+
+            const warningDays =
+                Number.isFinite(configured) && configured >= 0
+                    ? configured
+                    : defaultDays;
+
+            const status = reminderStatus(
+                doc.expiryDate,
+                warningDays
+            );
+
+            if (!["red", "orange"].includes(status.level)) {
+                continue;
+            }
+
+            items.push({
+                vehicle: v,
+                label: status.label,
+                level: status.level,
+                meta: "Expiry: " + fmtDate(doc.expiryDate),
+                remaining: daysBetween(todayISO(), doc.expiryDate)
+            });
+        }
+
+        items.sort((a, b) => a.remaining - b.remaining);
+
+        return {name, items};
+    });
+}
+
+function dashboardOverdueGroups(vehicles) {
+    const groups = new Map();
+
+    function add(category, item) {
+        if (!groups.has(category)) {
+            groups.set(category, {
+                name: category,
+                items: []
+            });
+        }
+
+        groups.get(category).items.push(item);
+    }
+
+    for (const v of vehicles) {
+        let hasGeneralService = false;
+
+        for (const category of categoriesFor(v)) {
+            const st = computeScheduleStatus(v, category);
+
+            if (st.status !== "Overdue") continue;
+
+            if (category === "General Service") {
+                hasGeneralService = true;
+            }
+
+            const bits = [];
+
+            if (st.remainingKm != null && st.remainingKm <= 0) {
+                bits.push(
+                    st.remainingKm === 0
+                        ? "Due now"
+                        : Math.abs(st.remainingKm).toLocaleString("en-IN")
+                            + " km overdue"
+                );
+            }
+
+            if (st.remainingDays != null && st.remainingDays <= 0) {
+                bits.push(
+                    st.remainingDays === 0
+                        ? "Due today"
+                        : Math.abs(st.remainingDays) + " days overdue"
+                );
+            }
+
+            add(category, {
+                vehicle: v,
+                label: bits.join(" / ") || "Overdue",
+                level: "red",
+                meta: st.lastDate
+                    ? "Last service: " + fmtDate(st.lastDate)
+                    : ""
+            });
+        }
+
+        // Preserve vehicle-level service reminders.
+        const km = v.nextServiceOdo
+            ? Number(v.nextServiceOdo) - Number(v.odometer || 0)
+            : Infinity;
+
+        const days = v.nextServiceDate
+            ? daysBetween(todayISO(), v.nextServiceDate)
+            : Infinity;
+
+        if (!hasGeneralService && (km <= 0 || days <= 0)) {
+            const bits = [];
+
+            if (km <= 0) {
+                bits.push(Math.abs(km) + " km overdue");
+            }
+
+            if (days <= 0) {
+                bits.push(Math.abs(days) + " days overdue");
+            }
+
+            add("General Service", {
+                vehicle: v,
+                label: bits.join(" / ") || "Overdue",
+                level: "red",
+                meta: "Scheduled service"
+            });
+        }
+    }
+
+    return Array.from(groups.values()).sort(
+        (a, b) => b.items.length - a.items.length ||
+            a.name.localeCompare(b.name)
+    );
+}
+
+// END_FLEET_CATEGORY_ALERTS_V1
+
+
 async function renderDashboard(){
   $('#todayDate').textContent = new Date().toLocaleDateString('en-IN',{weekday:'long', day:'numeric', month:'long'});
   const {vehicles,trips,fuel,ev}=await syncFleet();
+
+  const failedDocumentIds = await syncDashboardDocuments(vehicles);
+
+  const documentGroups = dashboardDocumentGroups(
+      vehicles, failedDocumentIds
+  );
+
+  const overdueGroups = dashboardOverdueGroups(vehicles);
+
+  const documentCount = documentGroups.reduce(
+      (sum, group) => sum + group.items.length, 0
+  );
+
+  const overdueServiceCount = overdueGroups.reduce(
+      (sum, group) => sum + group.items.length, 0
+  );
+
+  const hasOverdueDocuments = documentGroups.some(
+      group => group.items.some(item => item.level === "red")
+  );
+
+  const documentHtml =
+      documentGroups.map(group =>
+          dashboardCategoryHtml(group, "overdueAlerts")
+      ).join("") +
+      (failedDocumentIds.size
+          ? `<div class="category-warning">
+               Documents unavailable for ${failedDocumentIds.size} vehicle(s).
+             </div>`
+          : "");
+
+  const overdueHtml = overdueGroups.map(group =>
+      dashboardCategoryHtml(group, "dueVehicles")
+  ).join("") ||
+      '<div class="category-empty">No overdue services.</div>';
+
   const due=[], upcoming=[];
   for(const v of vehicles){const states=categoriesFor(v).map(c=>computeScheduleStatus(v,c));
     if(states.some(s=>s.status==='Overdue') || (v.nextServiceOdo && v.odometer>=v.nextServiceOdo) || (v.nextServiceDate && daysBetween(todayISO(),v.nextServiceDate)<=0)) due.push(v);
@@ -280,10 +697,45 @@ async function renderDashboard(){
   const orangeCount = alerts.filter(a=>a.level==='orange').length;
   $('#gaugeRow').innerHTML = [
     renderGauge({text:String(vehicles.length), pct:1}, 'Total Vehicles', 'var(--amber)', 'allVehicles', vehicles.map(v=>`<div class="service-item" role="link" tabindex="0" data-vehicle-id="${esc(String(v.id))}"><div><span class="service-reg">${esc(v.regNo||v.name)}</span><div>${esc(v.name)}</div></div><span class="chip neutral">${esc(v.status||'Unknown')}</span></div>`).join('')||'<div class="service-item">No vehicles.</div>'),
-    renderGauge({text:String(dueService), pct: vehicles.length? dueService/vehicles.length : 0}, 'Due for Service', dueService? 'var(--red)':'var(--green)', 'dueVehicles', list(due,true)),
-    renderGauge({text:String(redCount), pct:1}, 'Overdue Alerts', redCount? 'var(--red)':'var(--green)', 'overdueAlerts', alerts.filter(a=>a.level==='red').map(a=>`<div class="service-item" role="link" tabindex="0" data-vehicle-id="${esc(String(a.vehicleId ?? ""))}"><div><span class="service-reg">${esc(vehicles.find(v=>v.id===a.vehicleId)?.regNo||a.vehicle)}</span><div>${esc(a.text)}</div></div><span class="chip red">${esc(a.label)}</span></div>`).join('')||'<div class="service-item">No overdue alerts.</div>'),
+
+    renderGauge(
+        {text:String(overdueServiceCount), pct:overdueServiceCount ? 1 : 0},
+        'Due for Service',
+        overdueServiceCount ? 'var(--red)' : 'var(--green)',
+        'dueVehicles',
+        overdueHtml
+    ),
+
+    renderGauge(
+        {
+            text:String(documentCount) + (failedDocumentIds.size ? '*' : ''),
+            pct:documentCount ? 1 : 0
+        },
+        'Document Alerts',
+        hasOverdueDocuments
+            ? 'var(--red)'
+            : documentCount || failedDocumentIds.size
+                ? 'var(--amber)'
+                : 'var(--green)',
+        'overdueAlerts',
+        documentHtml
+    ),
     renderGauge({text:String(upcoming.length), pct:1}, 'Upcoming', upcoming.length? 'var(--orange)':'var(--green)', 'upcomingVehicles', list(upcoming,false)),
   ].join('');
+  for (const detail of document.querySelectorAll(
+      "#gaugeRow details[data-category-key]"
+  )) {
+      detail.addEventListener("toggle", () => {
+          const key = detail.dataset.categoryKey;
+
+          if (detail.open) {
+              dashboardOpenCategories.add(key);
+          } else {
+              dashboardOpenCategories.delete(key);
+          }
+      });
+  }
+
   for (const gauge of document.querySelectorAll('[data-service-panel]')) {
     const toggle = () => {
       const panel = gauge.dataset.servicePanel;
@@ -324,6 +776,8 @@ async function renderDashboard(){
 
     gauge.onkeydown = e => {
         if (e.key !== "Enter" && e.key !== " ") return;
+
+        if (e.target.closest("summary")) return;
 
         const row = e.target.closest("[data-vehicle-id]");
 
